@@ -36,27 +36,19 @@ jobs:
           - arch: x64
             platform: linux
             package: deb
-            artifact_name: Caveman-Code-${{ matrix.platform }}-${{ matrix.arch }}.deb
+            artifact_name: Caveman-Code-linux-x64.deb
           - arch: arm64
             platform: linux
             package: deb
-            artifact_name: Caveman-Code-${{ matrix.platform }}-${{ matrix.arch }}.deb
+            artifact_name: Caveman-Code-linux-arm64.deb
           - arch: x64
             platform: linux
             package: appimage
-            artifact_name: Caveman-Code-${{ matrix.platform }}-${{ matrix.arch }}.AppImage
+            artifact_name: Caveman-Code-linux-x64.AppImage
           - arch: arm64
             platform: linux
             package: appimage
-            artifact_name: Caveman-Code-${{ matrix.platform }}-${{ matrix.arch }}.AppImage
-          - arch: x64
-            platform: darwin
-            package: dmg
-            artifact_name: Caveman-Code-${{ matrix.platform }}-${{ matrix.arch }}.dmg
-          - arch: x64
-            platform: win32
-            package: exe
-            artifact_name: Caveman-Code-Setup-${{ github.event.inputs.version }}-${{ matrix.arch }}.exe
+            artifact_name: Caveman-Code-linux-arm64.AppImage
 
     steps:
       - uses: actions/checkout@v4
@@ -112,6 +104,3 @@ jobs:
           if [ -f "SHA256SUMS.txt" ]; then
             gh release upload ${TAG} SHA256SUMS.txt --clobber
           fi
-
-  # Note: Flatpak build requires additional setup and is tracked separately
-  # See: https://docs.flatpak.org/en/build-tutorial/index.html
