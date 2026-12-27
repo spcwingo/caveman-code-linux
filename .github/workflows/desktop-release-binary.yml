@@ -36,19 +36,15 @@ jobs:
           - arch: x64
             platform: linux
             package: deb
-            artifact_name: Caveman-Code-linux-x64.deb
           - arch: arm64
             platform: linux
             package: deb
-            artifact_name: Caveman-Code-linux-arm64.deb
           - arch: x64
             platform: linux
             package: appimage
-            artifact_name: Caveman-Code-linux-x64.AppImage
           - arch: arm64
             platform: linux
             package: appimage
-            artifact_name: Caveman-Code-linux-arm64.AppImage
 
     steps:
       - uses: actions/checkout@v4
@@ -84,7 +80,6 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ARTIFACT_NAME: ${{ matrix.artifact_name }}
         run: |
           VERSION=${{ github.event.inputs.version || '0.0.1' }}
           TAG=desktop-v${VERSION}
@@ -96,7 +91,7 @@ jobs:
           
           # Upload built artifacts
           cd apps/desktop/release
-          for artifact in "${ARTIFACT_NAME}"; do
+          for artifact in Caveman-Code-*.AppImage Caveman-Code-*.deb; do
             if [ -f "$artifact" ]; then
               echo "Uploading ${artifact}..."
               gh release upload ${TAG} ${artifact} --clobber
