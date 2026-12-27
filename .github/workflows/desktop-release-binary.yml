@@ -84,6 +84,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ARTIFACT_NAME: ${{ matrix.artifact_name }}
         run: |
           VERSION=${{ github.event.inputs.version || '0.0.1' }}
           TAG=desktop-v${VERSION}
