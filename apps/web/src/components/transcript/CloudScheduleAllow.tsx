@@ -22,7 +22,7 @@ export function CloudScheduleAllow({
   if (waiting === undefined) return null;
   return (
     <div className="flex items-center gap-2 py-1 pl-6 text-[13px] text-muted-foreground">
-      <span>Runs on a Cloud computer of its own, this Mac closed or not, once you allow it.</span>
+      <span>Runs on a Cloud computer of its own, even when this computer is off, once you allow it.</span>
       <Button size="sm" onClick={() => void actions.allow(waiting)}>
         Allow
       </Button>

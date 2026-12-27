@@ -60,16 +60,14 @@ html[data-fullscreen] .title-bar:empty { display: none; }
 /* The sidebar's toggle (shell/SidebarToggle.tsx) keeps one place, the band's
    start, open or tucked away. Tucked away the sidebar is gone, so the tab
    strip starts where it did: after a Mac's traffic lights, or 12px in where
-   the band does (Windows, full screen). */
+   the band does (Windows, Linux, full screen). */
 .tab-strip[data-sidebar-hidden] { padding-left: calc(76px / var(--zoom, 1)); }
-html:is([data-wco], [data-fullscreen]) .tab-strip[data-sidebar-hidden] { padding-left: 8px; }
+html[data-fullscreen] .tab-strip[data-sidebar-hidden] { padding-left: 8px; }
 
-/* Windows: no traffic lights at the left; its minimize, maximize and close
-   buttons are drawn over the right end of the title band instead (apps/desktop
-   main.ts titleBarOverlay, main.tsx sets data-wco). The band above the panel
-   grows to their height and the panel starts below it, so they sit in the
-   band, never over a page. Full screen hides them, and the band goes back. */
-html[data-wco] .title-bar { padding-left: 12px; }
+/* Linux and Windows draw caption buttons in the title band (main.tsx sets
+   data-wco). Linux desktops can place those buttons on either side. */
+html[data-wco] .title-bar { padding-left: calc(env(titlebar-area-x, 0px) + 12px); }
+html[data-wco] .tab-strip[data-sidebar-hidden] { padding-left: calc(env(titlebar-area-x, 0px) + 8px); }
 html[data-wco] .panel-frame { padding-top: env(titlebar-area-height, 40px); }
 html[data-wco] .panel-title-bar { height: env(titlebar-area-height, 40px); }
 html[data-wco] .tab-strip {

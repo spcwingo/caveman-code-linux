@@ -78,27 +78,48 @@ export interface DesktopFacts {
   /** The logged-in user's home (os.userInfo ignores a HOME override): the packaged app runs on <it>/.caveman-code. */
   readonly userHome: string;
   readonly installed: ReadonlyArray<string>;
+  readonly graphical?: boolean;
 }
 
-const desktopFacts = (): DesktopFacts => ({
-  platform: process.platform,
-  userHome: os.userInfo().homedir,
-  // Only a Mac has these folders, and only there does `caveman code` open the app (desktopApp).
-  installed:
-    process.platform === "darwin"
-      ? [path.join("/Applications", APP), path.join(os.homedir(), "Applications", APP)].filter((app) => fs.existsSync(app))
-      : [],
-});
+const LINUX_DESKTOP = "caveman-code-desktop";
 
-/** The installed desktop app when it would show the runtime of `home`. */
+/** A bundled command should reopen its own image, never a transient mount that disappears as it exits. */
+export function bundledIn(entry: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const linuxDir = /^(\/.*)\/resources\/runtime\/bin\.mjs$/.exec(entry)?.[1];
+  if (linuxDir !== undefined) {
+    if (env.APPDIR === linuxDir && env.APPIMAGE && path.posix.isAbsolute(env.APPIMAGE)) return env.APPIMAGE;
+    return path.posix.join(linuxDir, LINUX_DESKTOP);
+  }
+  return /^(.*\.app)\/Contents\/Resources\/runtime\/bin\.mjs$/.exec(entry)?.[1];
+}
+
+const desktopFacts = (entry?: string): DesktopFacts => {
+  const own = entry ? bundledIn(entry) : undefined;
+  const installed = process.platform === "darwin"
+    ? [path.join("/Applications", APP), path.join(os.homedir(), "Applications", APP)]
+    : process.platform === "linux"
+      ? [own ?? path.join("/opt/Caveman Code", LINUX_DESKTOP)]
+      : [];
+  return {
+    platform: process.platform,
+    userHome: os.userInfo().homedir,
+    installed: installed.filter((app) => fs.existsSync(app)),
+    graphical: !!(process.env.DISPLAY || process.env.WAYLAND_DISPLAY),
+  };
+};
+
+/** Keep SSH, headless clients and non-default homes on the standalone runtime. */
 export function desktopApp(home: string, facts: DesktopFacts = desktopFacts()): string | undefined {
-  if (facts.platform !== "darwin" || home !== path.join(facts.userHome, ".caveman-code")) return undefined;
-  return facts.installed[0];
+  if (facts.platform !== "darwin" && !(facts.platform === "linux" && facts.graphical)) return undefined;
+  return home === path.join(facts.userHome, ".caveman-code") ? facts.installed[0] : undefined;
 }
 
-/** The app this runtime was bundled in (<app>/Contents/Resources/runtime/bin.mjs), if any. */
-export const bundledIn = (entry: string): string | undefined =>
-  /^(.*\.app)\/Contents\/Resources\/runtime\/bin\.mjs$/.exec(entry)?.[1];
+/** The CLI and MCP use the same display and home checks. */
+export function appToOpen(home: string, entry: string): string | undefined {
+  const facts = desktopFacts(entry);
+  const own = bundledIn(entry);
+  return desktopApp(home, own && fs.existsSync(own) ? { ...facts, installed: [own] } : facts);
+}
 
 /** What apps/web takes: the runtime in the query, the token in the fragment, which never reaches a server. */
 export function clientLink(live: PublishedRuntime): string {
@@ -109,12 +130,20 @@ export function clientLink(live: PublishedRuntime): string {
   return url.toString();
 }
 
-const openApp = (app: string) => spawnSync("/usr/bin/open", ["-a", app], { stdio: "ignore" });
+export function openApp(app: string, hidden = false): void {
+  if (process.platform === "darwin") {
+    spawnSync("/usr/bin/open", [...(hidden ? ["-g", "-j"] : []), "-a", app], { stdio: "ignore" });
+    return;
+  }
+  const child = spawn(app, hidden ? ["--hidden"] : [], { detached: true, stdio: "ignore" });
+  child.on("error", () => undefined);
+  child.unref();
+}
 
-async function openClient(live: PublishedRuntime, home: string, out: Out, facts: DesktopFacts) {
+async function openClient(live: PublishedRuntime, home: string, out: Out, facts: DesktopFacts, opened = false) {
   const app = desktopApp(home, facts);
   if (app !== undefined) {
-    openApp(app);
+    if (!opened) openApp(app);
     out.write(`opened ${path.basename(app, ".app")} on runtime pid ${live.pid}\n`);
     return;
   }
@@ -130,9 +159,9 @@ async function openClient(live: PublishedRuntime, home: string, out: Out, facts:
   if (!served) out.write("this runtime serves no web client: paste the link into Caveman Code's Connect screen\n");
 }
 
-async function attached(live: PublishedRuntime, home: string, out: Out, facts: DesktopFacts) {
+async function attached(live: PublishedRuntime, home: string, out: Out, facts: DesktopFacts, opened = false) {
   out.write(`attached to the Caveman Code runtime pid ${live.pid} at ${live.url}\n`);
-  await openClient(live, home, out, facts);
+  await openClient(live, home, out, facts, opened);
   out.write("caveman code attach   follow a session in this terminal\n");
 }
 
@@ -225,7 +254,7 @@ export async function start(options: StartOptions): Promise<number> {
   const { home, entry } = options;
   const out = options.out ?? process.stdout;
   const err = options.err ?? process.stderr;
-  const facts = options.facts ?? desktopFacts();
+  const facts = options.facts ?? desktopFacts(entry);
   const running = await liveRuntime(home);
   if (running !== undefined) return attached(running, home, out, facts).then(() => 0);
   const app = desktopApp(home, facts);
@@ -233,7 +262,7 @@ export async function start(options: StartOptions): Promise<number> {
     // The app runs its own runtime and keeps it for as long as it runs.
     openApp(app);
     const live = await waitLive(home, undefined, () => false);
-    if (live !== undefined) return attached(live, home, out, facts).then(() => 0);
+    if (live !== undefined) return attached(live, home, out, facts, true).then(() => 0);
     err.write(`caveman code: ${app} did not start its runtime; see Help > Show Logs in the app\n`);
     return 1;
   }

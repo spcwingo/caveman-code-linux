@@ -267,10 +267,10 @@ export function DeviceSettings() {
   return (
     <SettingsCard
       title="Devices"
-      description="Phones, browsers and Macs that may control this Mac."
+      description="Phones, browsers and computers that may control this computer."
     >
-      {empty ? <SettingRow label="No device has asked yet" description="Open Caveman Code on your phone or the web and this Mac asks you here." /> : null}
-      {own ? <SettingRow label="This Mac's code" description={ownCodeCopy(deviceCode(own.device_id))} /> : null}
+      {empty ? <SettingRow label="No device has asked yet" description="Open Caveman Code on your phone or the web and this computer asks you here." /> : null}
+      {own ? <SettingRow label="This computer's code" description={ownCodeCopy(deviceCode(own.device_id))} /> : null}
       {own && list.family ? <AddMac client={client} pairing={list.pairing} /> : null}
       {own && list.family ? <JoinMac /> : null}
       {list.requests.map((r) => {
@@ -317,13 +317,13 @@ export function DeviceSettings() {
         />
       ) : null}
       {list.blocked.map((b) => (
-        <SettingRow key={b.device_id} label={b.name} description={`${removedCopy(b)} ${when(b.at)}.${notSharedCopy(b)} Blocked on this Mac until you unblock it.`}>
+        <SettingRow key={b.device_id} label={b.name} description={`${removedCopy(b)} ${when(b.at)}.${notSharedCopy(b)} Blocked on this computer until you unblock it.`}>
           <Button variant="ghost" onClick={() => void act("device.remove", b.device_id)}>
             Unblock
           </Button>
         </SettingRow>
       ))}
-      <SettingRow id={id} label="Stay awake while another device uses this Mac" description="On power only. A closed lid still sleeps it.">
+      <SettingRow id={id} label="Stay awake while another device uses this computer" description="On power only. A closed lid still sleeps it.">
         <Switch id={id} disabled={!settings} checked={settings?.keep_awake_remote !== false} onCheckedChange={(on) => void save({ keep_awake_remote: on })} />
       </SettingRow>
       {error ? (
@@ -396,12 +396,12 @@ function AddMac({ client, pairing }: { client: Client; pairing: DeviceList["pair
       {error}
     </span>
   ) : shown ? (
-    "That code was used or ran out. Show a new one to add another Mac."
+    "That code was used or ran out. Show a new one to add another computer."
   ) : (
-    "Your other Mac joins this one with a one-time code shown here. Then the devices either Mac allows count on both."
+    "Your other computer joins this one with a one-time code shown here. Each computer can then approve devices for both."
   );
   return (
-    <SettingRow label="Add a Mac" description={description}>
+    <SettingRow label="Add a computer" description={description}>
       {/* Events only (m-14): a code shown, a code gone. The countdown above ticks out of any live region. */}
       <span role="status" aria-live="polite" className="sr-only">
         {pairingAnnouncement(live ? "live" : shown ? "gone" : "none")}
@@ -448,7 +448,7 @@ function JoinMac() {
     }).then(
       () => {
         setCode("");
-        setState({ kind: "joined", text: `${mac} took this Mac as one of your Macs.` });
+        setState({ kind: "joined", text: `${mac} accepted this computer.` });
       },
       (e: unknown) => setState({ kind: "failed", text: e instanceof Error ? e.message : String(e) }),
     );
@@ -461,18 +461,18 @@ function JoinMac() {
     ) : state.text ? (
       <span aria-live="polite">{state.text}</span>
     ) : targets.length === 0 ? (
-      "Your other Macs show here once they are signed in to Caveman with Remote control on."
+      "Your other computers show here once they are signed in to Caveman with Remote control on."
     ) : (
-      "On your other Mac, choose Add a Mac in Settings, Devices, and type the code it shows here."
+      "On your other computer, choose Add a computer in Settings, Devices, and type the code it shows here."
     );
   return (
-    <SettingRow label="Join your other Mac" description={description} {...(targets.length > 0 ? { id } : {})}>
+    <SettingRow label="Join your other computer" description={description} {...(targets.length > 0 ? { id } : {})}>
       {targets.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2">
           {targets.length > 1 ? (
             <Select value={chosen?.runtime_id ?? ""} onValueChange={setPicked}>
-              <SelectTrigger aria-label="Your other Mac" className={CONTROL}>
-                <SelectValue placeholder="Choose a Mac" />
+              <SelectTrigger aria-label="Your other computer" className={CONTROL}>
+                <SelectValue placeholder="Choose a computer" />
               </SelectTrigger>
               <SelectContent>
                 {targets.map((t) => (
@@ -485,7 +485,7 @@ function JoinMac() {
           ) : null}
           <Input
             id={id}
-            aria-label={chosen ? `Code from ${chosen.name}` : "Code from your other Mac"}
+            aria-label={chosen ? `Code from ${chosen.name}` : "Code from your other computer"}
             placeholder="XXXX-XXXX-XXXX"
             value={code}
             onChange={(e) => setCode(e.target.value)}

@@ -65,9 +65,8 @@ export const RUNTIME_EXTERNAL_PREFIXES = [
   // ws's optional accelerators; ws falls back to JS when they are absent.
   "bufferutil",
   "utf-8-validate",
-  // The Caveman engine resolves ./tool-worker.js, ./sandbox-probe-worker.js
-  // and ../package.json beside its own files.
-  "@caveman-ai/agent",
+  // Keep the published self-contained harness intact with its license and CLI.
+  "@caveman-ai/harness",
 ] as const;
 
 export const isExternalRuntimeDependency = (id: string): boolean =>
@@ -301,18 +300,11 @@ const findInlinedExternals = (source: string): Array<string> => {
 };
 
 /**
- * What the runtime does not load to start (Caveman Cloud the spec addendum 2026-10-24): the Caveman engine's graph
- * (external), about a thousand files a woken Cloud computer used to read before it linked, which provider-caveman's
- * engine.ts imports on first use (its journal, `/durable`, and `/catalog`, a dozen files, stay in the start); and
- * web_fetch's HTML and PDF parsers (bundled), which only its page reader process runs (src/web/pageText.ts).
+ * The harness loads at the first coding session, and web_fetch's HTML and
+ * PDF parsers only in the page reader process.
  */
 const LOADED_ON_FIRST_USE: ReadonlyArray<string> = [
-  // The Caveman harness (bundled, one file with its own Pi packages): imported at a coding thread's first session.
   "@caveman-ai/harness",
-  "@caveman-ai/agent",
-  "@caveman-ai/agent/code",
-  "@caveman-ai/agent/mcp",
-  "@caveman-ai/agent/plugins",
   "defuddle",
   "linkedom",
   "turndown",
@@ -357,7 +349,9 @@ export const loadedAtStart = (
 
 const declaredExternals = (): Array<string> =>
   Object.keys(JSON.parse(fs.readFileSync(path.join(runtimeDir, "package.json"), "utf8")).dependencies).filter(
-    isExternalRuntimeDependency,
+    // outboundHttp.ts calls createRequire directly. Keep the runtime's own
+    // undici on disk without externalizing SDKs' different, inlined versions.
+    (name) => name === "undici" || isExternalRuntimeDependency(name),
   );
 
 /** Builds apps/web into apps/web/dist, the client dist/client serves (a vite build takes about 2 s). */

@@ -124,7 +124,8 @@ test("the sidebar's toggle, then Back and Forward, sit in its title band beside 
   expect(readFileSync(new URL("./AppShell.tsx", import.meta.url), "utf8")).toContain("<SidebarToggle hidden />");
   const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
   expect(css).toContain(".tab-strip[data-sidebar-hidden] { padding-left: calc(76px / var(--zoom, 1)); }");
-  expect(css).toContain("html:is([data-wco], [data-fullscreen]) .tab-strip[data-sidebar-hidden] { padding-left: 8px; }");
+  expect(css).toContain("html[data-fullscreen] .tab-strip[data-sidebar-hidden] { padding-left: 8px; }");
+  expect(css).toContain("html[data-wco] .tab-strip[data-sidebar-hidden] { padding-left: calc(env(titlebar-area-x, 0px) + 8px); }");
   const toggle = readFileSync(new URL("./SidebarToggle.tsx", import.meta.url), "utf8");
   expect(toggle).toContain('data-sidebar-toggle');
   expect(toggle).toContain("aria-keyshortcuts={ariaChord(toggle)}");

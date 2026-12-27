@@ -5,6 +5,8 @@ export const RUNTIME_CHANNEL = "caveman:runtime";
  * test: the page's `cavemanDesktop.packaged`, which keeps the required Cloud sign-in to the person's real app.
  */
 export const PACKAGED_ARG = "--caveman-packaged";
+/** The Linux desktop has xdg-email for preparing a draft with a PNG attachment. */
+export const EMAIL_ARG = "--caveman-email";
 /** main -> page: the user pressed ⌘W (or chose File > Close). */
 export const CLOSE_REQUEST_CHANNEL = "caveman:close-request";
 /** page -> main: nothing in the page took the request; close the window. */
@@ -51,9 +53,10 @@ export const UPDATES_SET_CHANNEL_CHANNEL = "caveman:updates-set-channel";
 export const UPDATES_RUNTIME_CHANNEL = "caveman:updates-runtime";
 /** page -> main: quit, install the downloaded update and reopen. */
 export const UPDATES_INSTALL_CHANNEL = "caveman:updates-install";
-/** page -> main (invoke): the `caveman-code` command (src/cli.ts); `install` links it into /usr/local/bin. */
+/** page -> main (invoke): the `caveman-code` command (src/cli.ts). Only Linux offers to remove the user-local link. */
 export const CLI_STATUS_CHANNEL = "caveman:cli-status";
 export const CLI_INSTALL_CHANNEL = "caveman:cli-install";
+export const CLI_REMOVE_CHANNEL = "caveman:cli-remove";
 /** page -> main: crash and onboarding counts (src/telemetry.ts): read or set the choice, report a step or a page error. */
 export const TELEMETRY_CHOICE_CHANNEL = "caveman:telemetry-choice";
 export const TELEMETRY_SET_CHANNEL = "caveman:telemetry-set";

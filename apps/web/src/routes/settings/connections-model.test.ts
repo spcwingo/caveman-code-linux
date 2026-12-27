@@ -448,7 +448,7 @@ test("turned off by the admin, nothing to press; a page with no Mac app says whe
   expect(MANAGE).toEqual({
     fromMac: "Connect from the desktop app",
     againFromMac: "Reconnect from the desktop app",
-    noMac: "No Mac?",
+    noMac: "No desktop app?",
     claudeToken: "Run `claude setup-token` on any computer and paste the token here.",
   });
 });

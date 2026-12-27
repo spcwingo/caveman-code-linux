@@ -15,7 +15,8 @@ test("counts only chats whose engine runs on this Mac", () => {
 
 test("says what quitting stops", () => {
   expect(quitQuestion(1).message).toBe("A chat is still working");
-  expect(quitQuestion(1).detail).toContain("stops it on this Mac");
+  expect(quitQuestion(1, "darwin").detail).toContain("stops it on this Mac");
+  expect(quitQuestion(1, "linux").detail).toContain("stops it on this computer");
   expect(quitQuestion(3).message).toBe("3 chats are still working");
   expect(quitQuestion(3).detail).toContain("stops them");
 });

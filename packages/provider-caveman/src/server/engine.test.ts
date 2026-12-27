@@ -1,5 +1,5 @@
 import * as harness from "@caveman-ai/harness";
-import * as plugins from "@caveman-ai/agent/plugins";
+import * as plugins from "./skills.ts";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 

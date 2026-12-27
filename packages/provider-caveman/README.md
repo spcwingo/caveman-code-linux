@@ -1,9 +1,7 @@
 # @caveman-app/provider-caveman
 
-The Caveman engine as an engine adapter, the same shape 
-packages (`packages/provider-pi` @ `ab3a3cd1` is the structural reference; the
-Caveman engine is built on Pi). It implements `@caveman-app/engine-core`'s
-`ProviderAdapterV2` and `ProviderDriver`, so the runtime registers it beside
+The Caveman engine implements the `ProviderAdapterV2` and `ProviderDriver`
+interfaces from `@caveman-app/engine-core`. The runtime registers it alongside
 Claude Agent and Codex.
 
 | Export | What |
@@ -19,11 +17,8 @@ Every Caveman chat runs on **the Caveman harness** (`@caveman-ai/harness`,
 and Codex: coding chats on this computer (macOS, Linux, and Windows through
 Git Bash) and on a Cloud computer (tools in its tools container, streamed
 over the runtime's exec channel by `src/server/toolsEnv.ts`), the Chief,
-`agent exec`, text generation and the side requests. The classic engine (the
-SDK's own coding agent loop) is gone; `@caveman-ai/agent` stays only as a
-library for the plugin and skill loader, the Cloud tools container's execution
-backend contract, and reading a classic journal (a chat from before continues
-on the harness).
+`agent exec`, text generation and the side requests. The adapter can continue an older chat
+from its classic journal.
 
 - **In process.** No child process. A thread is one `HarnessSession`, kept
   across turns: its exec cells, background commands and cache keep-alive live
@@ -139,32 +134,22 @@ with that call. A message sent behind a running turn is queued by the
 orchestrator, as for Claude Agent and Codex. Not offered: plans/todos and
 structured questions.
 
-## Engine provenance
+## Engine dependencies
 
-Built from the pinned read-only clones, packed with `npm pack`, consumed
-through `file:` tarballs in `vendor/` (root `pnpm-workspace.yaml` overrides
-point `@caveman-ai/agent`'s own dependencies at the sibling tarballs).
+The adapter imports the published `@caveman-ai/harness` package on the first
+session. The workspace lockfile records the version. When changing versions,
+run the provider typecheck and test suite and build the runtime bundle.
 
-| Tarball | Source | sha256 |
-|---|---|---|
-
-Harness packed at `6881359`, over `556459a`: `SandboxEnv`, a coding agent's
-tools on a Caveman sandbox through the public sandbox API
-(`@caveman-ai/sdk/sandboxes`, packed from Caveman Cloud `3fd5845f7`), made at
-the first tool call that needs one with no shape, or the session's attached,
-the session's repository cloned from the git URL Cloud gives, the build's files
-written into one it made, a build's secrets in each command's environment only (`agent exec --sandbox-file`, Cloud's tier linux); the program tool with no sandbox (`app-code`, Cloud's code tier); no
-third-party sandbox env. `556459a` brought `LocalEnv` on Windows, `app-general` and stdio MCP
-servers on the allowlisted environment.
-
-`@caveman-ai/agent` is used only as a library now: `/plugins` (the skill
-loader and index), `/durable` (reading a classic journal),
-`/execution-backend` (the Cloud tools container's contract, a type) and
-`/testing` (scripted models in tests).
-
-To bump the harness: `node scripts/pack-lib.mjs <dir> <commit>` in
-`caveman-agent-sdk/packages/harness`, replace the tarball, update the name
-here and in `package.json`, run `pnpm install`, then the tests.
+- `src/server/skills.ts` indexes the runtime's configured skill directories in
+  priority order. Only a requested skill's instructions or resources enter the
+  conversation. Resources must resolve to regular files inside that skill's
+  directory and fit the runtime's 1 MiB plugin file limit.
+- `src/server/execution.ts` defines the command and file interfaces implemented
+  by the runtime's Cloud tools container.
+- `src/server/journal.ts` reads classic checkpoints and restores the conversation
+  in a harness session.
+- `src/testing.ts` supplies Pi model streams to tests. Provider tests exercise
+  the tools transport against local processes and a loopback HTTP server.
 
 ## Benchmark
 

@@ -424,7 +424,7 @@ const IN_CHAT: ReadonlyArray<{
       state: "signed_out",
     }),
     says: [
-      "Your admin turned Claude plans off. Add an Anthropic key, or run this chat on your Mac.",
+      "Your admin turned Claude plans off. Add an Anthropic key, or run this chat on your computer.",
     ],
     never: ["Connect Claude", "Reconnect"],
   },

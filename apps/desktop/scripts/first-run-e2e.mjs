@@ -33,6 +33,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { realCloud, startE2eCloud } from "../test/e2e-cloud.mjs";
 
+import { packagedPaths } from "./packaged-paths.mjs";
+
 const desktopDir = fileURLToPath(new URL("..", import.meta.url));
 const repoDir = resolve(desktopDir, "../..");
 const win = process.platform === "win32";
@@ -41,7 +43,7 @@ const arg = (name) => {
   const i = process.argv.indexOf(name);
   return i < 0 ? undefined : process.argv[i + 1];
 };
-const built = win ? "release/win-unpacked/Caveman Code.exe" : `release/${process.arch === "x64" ? "mac" : `mac-${process.arch}`}/Caveman Code.app/Contents/MacOS/Caveman Code`;
+const built = packagedPaths().executable;
 const app = arg("--app") ? resolve(arg("--app")) : join(desktopDir, built);
 if (!existsSync(app)) throw new Error(`${app} does not exist: run scripts/package.mjs first, or pass --app`);
 const out = resolve(arg("--out") ?? join(desktopDir, "dist-electron", "first-run-e2e"));
@@ -118,7 +120,14 @@ if (withoutGit) {
 const gitDir = dirname(spawnSync(win ? "where" : "which", ["git"], { encoding: "utf8" }).stdout.split(/\r?\n/)[0].trim());
 const basePath = win ? process.env.PATH : "/usr/bin:/bin:/usr/sbin:/sbin";
 const env = {
-  ...(win ? process.env : { LANG: "en_US.UTF-8", TMPDIR: tmpdir(), USER: process.env.USER, LOGNAME: process.env.LOGNAME, SHELL: withoutGit ? freshLoginShell : "/bin/zsh" }),
+  ...(win ? process.env : { LANG: "en_US.UTF-8", TMPDIR: tmpdir(), USER: process.env.USER, LOGNAME: process.env.LOGNAME, SHELL: withoutGit ? freshLoginShell : mac ? "/bin/zsh" : "/bin/bash" }),
+  ...(process.platform === "linux" ? {
+    DISPLAY: process.env.DISPLAY,
+    XAUTHORITY: process.env.XAUTHORITY,
+    WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY,
+    XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR,
+    DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS,
+  } : {}),
   ...(withoutGit ? { DEVELOPER_DIR: noDeveloperTools } : {}),
   HOME: home,
   ...(win ? { USERPROFILE: home, APPDATA: join(home, "AppData", "Roaming"), LOCALAPPDATA: join(home, "AppData", "Local") } : {}),
@@ -144,7 +153,7 @@ delete env.ELECTRON_RUN_AS_NODE;
 // --use-mock-keychain: a test build is ad-hoc signed, so on a Mac that has the release app, Chromium's safe storage
 // key ("Caveman Code Safe Storage" in the login keychain) belongs to another signature and macOS asks for the login
 // password before the window opens. The test keeps off the person's keychain.
-const child = spawn(app, [`--user-data-dir=${userData}`, "--remote-debugging-port=0", ...(mac ? ["--use-mock-keychain"] : [])], { env, stdio: ["ignore", "pipe", "pipe"] });
+const child = spawn(app, [`--user-data-dir=${userData}`, "--remote-debugging-port=0", ...(mac ? ["--use-mock-keychain"] : win ? [] : ["--password-store=basic"])], { env, stdio: ["ignore", "pipe", "pipe"] });
 let output = "";
 for (const s of [child.stdout, child.stderr]) s.on("data", (d) => (output += d));
 /** The window's DevTools port, as Chromium prints it once it listens. */

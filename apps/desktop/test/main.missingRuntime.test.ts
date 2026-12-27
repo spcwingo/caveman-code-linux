@@ -13,7 +13,7 @@ vi.mock("electron", async () => {
 });
 vi.mock("electron-updater", async () => {
   const { EventEmitter } = await import("node:events");
-  return { autoUpdater: new EventEmitter() };
+  return { autoUpdater: new EventEmitter(), AppImageUpdater: EventEmitter };
 });
 vi.mock("../src/runtime.ts", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/runtime.ts")>();
@@ -36,7 +36,12 @@ afterAll(async () => {
 it("opens the startup recovery window when its runtime's files are missing, with what the runtime said and a problem report", async () => {
   const entry = join(mkdtempSync(join(tmpdir(), "caveman-desktop-no-runtime-")), "bin.mjs");
   process.env.CAVEMAN_RUNTIME_ENTRY = entry;
-  await import("../src/main.ts");
+  if (process.platform === "linux") process.argv.push("--hidden");
+  try {
+    await import("../src/main.ts");
+  } finally {
+    if (process.platform === "linux") process.argv.pop();
+  }
   fake.ready();
   // The supervisor's fast restarts first (0.5 + 1 + 2 + 4 + 8 s), as for any runtime that keeps exiting at start.
   const recoveryWindow = () =>
@@ -61,6 +66,11 @@ it("opens the startup recovery window when its runtime's files are missing, with
 
   // Report a problem: the app's window opens the report, prepared from this app's logs; closing it asks again.
   const main = fake.windows[0]!;
+  if (process.platform === "linux") {
+    // An MCP launch stays hidden through first paint. A recovery action can still show the main window.
+    main.emit("ready-to-show");
+    expect(main.isVisible()).toBe(false);
+  }
   main.webContents.finishLoad();
   recovery.emit("ready-to-show");
   recovery.webContents.emit(

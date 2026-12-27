@@ -4,9 +4,7 @@
 import "../outsideAgent/stdout.ts";
 
 import { randomUUID } from "node:crypto";
-import { spawn } from "node:child_process";
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 
 import * as Effect from "effect/Effect";
@@ -14,7 +12,7 @@ import * as Effect from "effect/Effect";
 import { Bridge } from "../outsideAgent/bridge.ts";
 import { RuntimeLink } from "../outsideAgent/connection.ts";
 import { runServer } from "../outsideAgent/server.ts";
-import { bundledIn, codeHome, desktopApp, liveRuntime } from "./code.ts";
+import { appToOpen, codeHome, liveRuntime, openApp } from "./code.ts";
 
 export const MCP_USAGE = "usage: caveman-code mcp [--name <label>] [--at-most read|supervised]";
 
@@ -43,26 +41,6 @@ export function parseMcpFlags(argv: ReadonlyArray<string>): McpFlags | { readonl
   return { name, atMost };
 }
 
-/**
- * The app to open, hidden, when no runtime runs: the one this command was bundled in, else the installed one; only
- * on a Mac and for the home that app shows (desktopApp). Elsewhere nothing starts.
- */
-export function appToOpen(home: string, entry: string): string | undefined {
-  const own = bundledIn(entry);
-  if (own !== undefined && fs.existsSync(own)) {
-    const ownApp = desktopApp(home, { platform: process.platform, userHome: os.userInfo().homedir, installed: [own] });
-    if (ownApp !== undefined) return ownApp;
-  }
-  return desktopApp(home);
-}
-
-const openHidden = (app: string) => {
-  // -g: no focus; -j: launched hidden. The app owns the runtime, as it does for `caveman-code`.
-  const child = spawn("/usr/bin/open", ["-g", "-j", "-a", app], { stdio: "ignore", detached: true });
-  child.on("error", () => undefined);
-  child.unref();
-};
-
 /** `bin.mjs code mcp ...`, from cli/code.ts. Resolves when the MCP client goes away. */
 export async function runMcpCommand(argv: ReadonlyArray<string>): Promise<void> {
   if (argv[0] === "--help" || argv[0] === "-h") {
@@ -89,7 +67,7 @@ export async function runMcpCommand(argv: ReadonlyArray<string>): Promise<void> 
     atMost: flags.atMost,
     app: appToOpen(home, entry),
     find: liveRuntime,
-    openApp: openHidden,
+    openApp: (app) => openApp(app, true),
   });
   link.prefetch();
   const bridge = new Bridge({ link, name: flags.name, cwd: process.cwd() });

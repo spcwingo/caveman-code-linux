@@ -1,38 +1,73 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // electron's autoUpdater is Squirrel.Mac; electron-updater's runs the check and the download.
 const fake = vi.hoisted(() => {
   const { EventEmitter } = require("node:events") as typeof import("node:events");
   const feeds: Record<string, { version: string; releaseNotes?: string }> = {};
   let feed = "";
-  const updater = Object.assign(new EventEmitter(), {
-    setFeedURL: vi.fn((options: { url: string }) => void (feed = options.url)),
-    checkForUpdates: vi.fn(async () => {
+  class Updater extends EventEmitter {
+    setFeedURL = vi.fn((options: { url: string }) => void (feed = options.url));
+    checkForUpdates = vi.fn(async () => {
       const latest = feeds[feed];
-      if (latest) updater.emit("update-available", latest);
-      else updater.emit("update-not-available", {});
-    }),
-    downloadUpdate: vi.fn(async (_token?: { cancelled: boolean }) => []),
-    quitAndInstall: vi.fn(),
-    autoInstallOnAppQuit: false,
-    autoDownload: true,
-    allowDowngrade: true,
-    disableDifferentialDownload: false,
-    logger: {} as unknown,
-  });
+      if (latest) this.emit("update-available", latest);
+      else this.emit("update-not-available", {});
+    });
+    downloadUpdate = vi.fn(async (_token?: { cancelled: boolean }) => []);
+    quitAndInstall = vi.fn();
+    autoInstallOnAppQuit = false;
+    autoDownload = true;
+    allowDowngrade = true;
+    disableDifferentialDownload = false;
+    logger = {} as unknown;
+  }
+  const squirrel = new EventEmitter();
+  let image: AppImageUpdater | undefined;
+  abstract class AppImageUpdater extends Updater {
+    installerPath: string | null = null;
+    abstract doInstall(options: { isForceRunAfter: boolean }): boolean;
+    constructor() {
+      super();
+      image = this;
+      this.quitAndInstall.mockImplementation((_silent: boolean, restart: boolean) => {
+        try {
+          if (this.doInstall({ isForceRunAfter: restart }))
+            setImmediate(() => squirrel.emit("before-quit-for-update"));
+        } catch (error) {
+          this.emit("error", error);
+        }
+      });
+    }
+  }
   const app = Object.assign(new EventEmitter(), {
     getVersion: (): string => "0.1.0",
+    relaunch: vi.fn(),
     isPackaged: true,
     runningUnderARM64Translation: false,
   });
-  return { app, squirrel: new EventEmitter(), updater, feeds, feedNow: () => feed };
+  return {
+    app,
+    squirrel,
+    updater: new Updater(),
+    feeds,
+    feedNow: () => feed,
+    AppImageUpdater,
+    image: () => image,
+  };
 });
 vi.mock("electron", () => ({ app: fake.app, autoUpdater: fake.squirrel }));
 vi.mock("electron-updater", () => ({
   autoUpdater: fake.updater,
+  AppImageUpdater: fake.AppImageUpdater,
   CancellationToken: class {
     cancelled = false;
     cancel() {
@@ -44,8 +79,9 @@ const { redact, Updates, updateDisabledReason, CHANNEL_FILE, INSTALL_RECORD_FILE
   await import("../src/updates/DesktopUpdates.ts");
 const { app, squirrel, updater, feeds } = fake;
 
-const MAC = "https://download.caveman.so/code/mac";
-const WIN = "https://download.caveman.so/code/win";
+const MAC = "https://github.com/spcwingo/caveman-code-linux";
+const WIN = "https://github.com/spcwingo/caveman-code-linux";
+const LINUX = "https://github.com/spcwingo/caveman-code-linux";
 
 describe("update errors", () => {
   it("keep the first line and drop anything token-shaped", () => {
@@ -81,9 +117,15 @@ describe("updates", () => {
   let version = "0.1.0";
   app.getVersion = () => version;
   const withFeed = (url: string) => {
-    const resources = mkdtempSync(join(tmpdir(), "caveman-updates-"));
-    writeFileSync(join(resources, "app-update.yml"), `provider: generic\nurl: ${url}\n`);
+    const mount = mkdtempSync(join(tmpdir(), "caveman-updates-"));
+    const resources = join(mount, "resources");
+    mkdirSync(resources);
+    writeFileSync(
+      join(resources, "app-update.yml"),
+      `provider: github\nowner: spcwingo\nrepo: caveman-code-linux\n`,
+    );
     Object.defineProperty(process, "resourcesPath", { value: resources, configurable: true });
+    return mount;
   };
   const fresh = (data = mkdtempSync(join(tmpdir(), "caveman-updates-data-"))) => {
     const lines: string[] = [];
@@ -96,10 +138,14 @@ describe("updates", () => {
     updater.removeAllListeners();
     squirrel.removeAllListeners();
     app.removeAllListeners();
+    app.relaunch.mockClear();
     updater.checkForUpdates.mockClear();
     updater.downloadUpdate.mockClear();
     updater.quitAndInstall.mockClear();
     updater.setFeedURL.mockClear();
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
   afterAll(() => {
     vi.useRealTimers();
@@ -109,7 +155,7 @@ describe("updates", () => {
 
   it("reads the stable feed in app-update.yml with no login, downloads only after judging, offers a restart only once Squirrel.Mac accepts it, and never checks twice", async () => {
     vi.useFakeTimers();
-    onPlatform("darwin");
+    onPlatform("linux");
     withFeed(MAC);
     feeds[MAC] = { version: "0.2.0", releaseNotes: "- The Chief queues chats\n- Faster start" };
     const { updates } = fresh();
@@ -152,10 +198,10 @@ describe("updates", () => {
   });
 
   it("follows the Nightly feed beside the stable one, and keeps the channel picked across starts", async () => {
-    onPlatform("darwin");
+    onPlatform("linux");
     withFeed(MAC);
     feeds[MAC] = { version: "0.2.0" };
-    feeds[`https://download.caveman.so/code/nightly/mac`] = {
+    feeds[`https://github.com/spcwingo/caveman-code-linux/releases/tag/nightly`] = {
       version: "0.2.1-nightly.20261109.7",
       releaseNotes: "- fix(desktop): channels",
     };
@@ -168,7 +214,7 @@ describe("updates", () => {
     });
     expect(updater.setFeedURL).toHaveBeenLastCalledWith({
       provider: "generic",
-      url: "https://download.caveman.so/code/nightly/mac",
+      url: "https://github.com/spcwingo/caveman-code-linux/releases/tag/nightly",
     });
     expect(first.updates.current.notes).toEqual([
       {
@@ -189,12 +235,12 @@ describe("updates", () => {
     expect(second.updates.current.channel).toBe("nightly");
     expect(updater.setFeedURL).toHaveBeenLastCalledWith({
       provider: "generic",
-      url: "https://download.caveman.so/code/nightly/mac",
+      url: "https://github.com/spcwingo/caveman-code-linux/releases/tag/nightly",
     });
   });
 
   it("switched back to Stable, a nightly build stays until a newer stable ships: never an older build", async () => {
-    onPlatform("darwin");
+    onPlatform("linux");
     version = "0.2.1-nightly.20261109.7";
     withFeed(MAC);
     feeds[MAC] = { version: "0.2.0" };
@@ -219,9 +265,9 @@ describe("updates", () => {
   });
 
   it("switched to Stable mid-download, cancels the nightly and installs nothing from it", async () => {
-    onPlatform("darwin");
+    onPlatform("linux");
     withFeed(MAC);
-    const nightly = "https://download.caveman.so/code/nightly/mac";
+    const nightly = "https://github.com/spcwingo/caveman-code-linux/releases/tag/nightly";
     feeds[nightly] = { version: "0.2.1-nightly.20261109.7" };
     feeds[MAC] = { version: "0.1.0" };
     let token: { cancelled: boolean } | undefined;
@@ -243,10 +289,10 @@ describe("updates", () => {
     expect(token?.cancelled).toBe(true);
   });
 
-  it("on Windows keeps an installer the channel picked would not offer from installing at quit", async () => {
-    onPlatform("win32");
-    withFeed(WIN);
-    const nightly = "https://download.caveman.so/code/nightly/win";
+  it("on Linux keeps an installer the channel picked would not offer from installing at quit", async () => {
+    onPlatform("linux");
+    withFeed(LINUX);
+    const nightly = "https://github.com/spcwingo/caveman-code-linux/releases/tag/0.2.1-nightly.20261109.7";
     feeds[nightly] = { version: "0.2.1-nightly.20261109.7" };
     const { updates } = fresh();
     updates.start(false);
@@ -264,10 +310,10 @@ describe("updates", () => {
     expect(updater.autoInstallOnAppQuit).toBe(true);
   });
 
-  it("on macOS says a nightly Squirrel.Mac already took installs at quit, after a switch to Stable", async () => {
-    onPlatform("darwin");
+  it("on Linux says a nightly updater already took installs at quit, after a switch to Stable", async () => {
+    onPlatform("linux");
     withFeed(MAC);
-    feeds["https://download.caveman.so/code/nightly/mac"] = { version: "0.2.1-nightly.20261109.7" };
+    feeds["https://github.com/spcwingo/caveman-code-linux/releases/tag/nightly"] = { version: "0.2.1-nightly.20261109.7" };
     const { updates } = fresh();
     updates.start(false);
     await updates.setChannel("nightly");
@@ -282,7 +328,7 @@ describe("updates", () => {
   });
 
   it("never downloads a build from the other channel, even when the feed names one", async () => {
-    onPlatform("darwin");
+    onPlatform("linux");
     withFeed(MAC);
     feeds[MAC] = { version: "0.3.0-nightly.20261110.1" };
     const { updates } = fresh();
@@ -292,9 +338,9 @@ describe("updates", () => {
   });
 
   it("checks the new channel again when it changed during a check", async () => {
-    onPlatform("darwin");
+    onPlatform("linux");
     withFeed(MAC);
-    feeds["https://download.caveman.so/code/nightly/mac"] = { version: "0.2.0-nightly.20261109.1" };
+    feeds["https://github.com/spcwingo/caveman-code-linux/releases/tag/nightly"] = { version: "0.2.0-nightly.20261109.1" };
     const { updates } = fresh();
     updates.start(false);
     let release!: () => void;
@@ -315,7 +361,7 @@ describe("updates", () => {
   });
 
   it("says what failed: the check, then the download, and checks again after", async () => {
-    onPlatform("darwin");
+    onPlatform("linux");
     withFeed(MAC);
     const { updates } = fresh();
     updates.start(false);
@@ -342,8 +388,80 @@ describe("updates", () => {
     expect((await updates.check()).status).toBe("downloading");
   });
 
-  it("on Windows offers a restart once electron-updater has the installer (NSIS has no Squirrel step), which runs silently and reopens the app", async () => {
-    onPlatform("win32");
+  it("keeps the AppImage path after updates and relaunches only on an explicit restart", async () => {
+    onPlatform("linux");
+    const mount = withFeed(LINUX);
+    const path = join(mount, "Caveman-Code-0.1.0-x64.AppImage");
+    writeFileSync(path, "old", { mode: 0o755 });
+    vi.stubEnv("APPDIR", mount);
+    vi.stubEnv("APPIMAGE", path);
+    const nightly = "https://github.com/spcwingo/caveman-code-linux/releases/tag/linux";
+    const next = "0.2.0-nightly.20261109.7";
+    feeds[nightly] = { version: next };
+    const { updates } = fresh();
+    updates.start(false);
+    expect(await updates.setChannel("nightly")).toMatchObject({ status: "downloading", next });
+    expect(fake.feedNow()).toBe(nightly);
+    expect(updater.checkForUpdates).not.toHaveBeenCalled();
+    const image = fake.image()!;
+    image.installerPath = join(mount, "new.AppImage");
+    image.emit("update-downloaded", { version: next });
+    expect(updates.current.status).toBe("ready");
+    // A missing download must leave the original executable available.
+    expect(await updates.install()).toBe(false);
+    expect(readFileSync(path, "utf8")).toBe("old");
+    expect(app.relaunch).not.toHaveBeenCalled();
+    writeFileSync(image.installerPath, "new");
+    expect(await updates.install()).toBe(true);
+    expect(app.relaunch).toHaveBeenCalledWith({ execPath: path, args: [] });
+    expect(readFileSync(path, "utf8")).toBe("new");
+  });
+
+  it("does not replace an AppImage changed manually after launch", () => {
+    onPlatform("linux");
+    const mount = withFeed(LINUX);
+    const path = join(mount, "Caveman.AppImage");
+    writeFileSync(path, "old");
+    vi.stubEnv("APPDIR", mount);
+    vi.stubEnv("APPIMAGE", path);
+    fresh().updates.start(false);
+    const image = fake.image()!;
+    image.installerPath = join(mount, "download.AppImage");
+    writeFileSync(image.installerPath, "download");
+    renameSync(path, join(mount, "old.AppImage"));
+    writeFileSync(path, "different");
+    expect(() => image.doInstall({ isForceRunAfter: false })).toThrow(/changed since launch/);
+    expect(readFileSync(path, "utf8")).toBe("different");
+    expect(app.relaunch).not.toHaveBeenCalled();
+  });
+
+  it("leaves Debian packages and unpacked Linux builds alone, even inside another AppImage", async () => {
+    onPlatform("linux");
+    const mount = withFeed(LINUX);
+    const path = join(mount, "Other.AppImage");
+    writeFileSync(path, "other");
+    vi.stubEnv("APPIMAGE", path);
+    vi.stubEnv("APPDIR", join(mount, "other"));
+    const { updates } = fresh();
+    updates.start(false);
+    expect(await updates.check()).toMatchObject({
+      status: "disabled",
+      message: expect.stringContaining("AppImage"),
+    });
+    vi.stubEnv("APPDIR", mount);
+    writeFileSync(join(process.resourcesPath, "package-type"), "deb\n");
+    const deb = fresh();
+    deb.updates.start(false);
+    expect(await deb.updates.check()).toMatchObject({
+      status: "disabled",
+      message: expect.stringContaining(".deb"),
+    });
+    expect(updater.checkForUpdates).not.toHaveBeenCalled();
+    expect(updater.quitAndInstall).not.toHaveBeenCalled();
+  });
+
+  it("on Linux offers a restart once the updater has the installer, which runs silently and reopens the app", async () => {
+    onPlatform("linux");
     withFeed(WIN);
     feeds[WIN] = { version: "0.2.0" };
     const { updates } = fresh();
@@ -372,10 +490,10 @@ describe("updates", () => {
     expect(onQuit).toHaveBeenCalledTimes(1);
   });
 
-  it("on Windows never installs while a runtime it did not start runs, and keeps the update ready for later", async () => {
-    onPlatform("win32");
-    withFeed(WIN);
-    feeds[WIN] = { version: "0.2.0" };
+  it("on Linux never installs while a runtime it did not start runs, and keeps the update ready for later", async () => {
+    onPlatform("linux");
+    withFeed(LINUX);
+    feeds[LINUX] = { version: "0.2.0" };
     const { updates, data } = fresh();
     let attached = true;
     updates.installBlocked = () =>
@@ -432,7 +550,7 @@ describe("updates", () => {
   });
 
   it("says when the last install did not take, and forgets one that did", () => {
-    onPlatform("darwin");
+    onPlatform("linux");
     withFeed(MAC);
     const data = mkdtempSync(join(tmpdir(), "caveman-updates-data-"));
     writeFileSync(join(data, INSTALL_RECORD_FILE), JSON.stringify({ from: "0.1.0", to: "0.2.0" }));

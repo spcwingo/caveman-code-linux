@@ -5,7 +5,7 @@ import { useEffect, useId, useState } from "react";
 import { SettingRow, SettingsCard } from "../routes/settings/rows.tsx";
 import type { AttachedRuntime, CliStatus, PowerState, TelemetryChoice, UpdateChannel, UpdateState } from "../state/desktop.ts";
 import { showWhatsNew } from "../whats-new/WhatsNew.tsx";
-import { COMPUTER, thisComputer } from "../lib/platform.ts";
+import { COMPUTER, IS_LINUX, thisComputer } from "../lib/platform.ts";
 import { hasNotch, setNotchOn, useNotchOn } from "../notch/enabled.ts";
 
 const CHANNEL_NAME: Record<UpdateChannel, string> = { stable: "Stable", nightly: "Nightly" };
@@ -132,6 +132,24 @@ function Updates() {
   );
 }
 
+/** The user's login shell can have a different PATH than the desktop session. */
+export function cliLine(status: CliStatus, linux = IS_LINUX): string {
+  if (status.error) return status.error;
+  if (status.conflict) return `Something else is at ${status.link}, so it stays. Run ${status.launcher} instead.`;
+  if (linux) {
+    if (!status.onPath) return `Link ${status.link} to start or follow sessions from a terminal.`;
+    if (status.pathMissing) return `Run ${status.link} or add ~/.local/bin to your shell's PATH to use caveman-code.`;
+    return `Run caveman-code in a terminal. Remove deletes only the link at ${status.link}.`;
+  }
+  const userPath = status.via === "user-path";
+  if (status.onPath) return userPath
+    ? `Installed: run caveman-code in a new terminal (${status.link} is on your PATH).`
+    : `Installed: run caveman-code in any terminal (${status.link}).`;
+  return userPath
+    ? `Start or follow this app's sessions from a terminal. Adds ${status.link} to your PATH; terminals opened after it have the command.`
+    : `Start or follow this app's sessions from a terminal. Links ${status.link}; macOS may ask for your password.`;
+}
+
 /** Settings and first run: the `caveman-code` command, linked onto PATH only when asked. */
 export function CliInstall({ compact = false }: { compact?: boolean }) {
   const cli = window.cavemanDesktop?.cli;
@@ -141,28 +159,27 @@ export function CliInstall({ compact = false }: { compact?: boolean }) {
     void cli?.status().then(setStatus);
   }, [cli]);
   if (!cli || !status?.launcher) return null;
-  const install = async () => {
+  const change = async (action: () => Promise<CliStatus | null>) => {
     setBusy(true);
-    setStatus(await cli.install());
-    setBusy(false);
+    try {
+      setStatus(await action());
+    } catch (error) {
+      setStatus({ ...status, error: error instanceof Error ? error.message : String(error) });
+    } finally {
+      setBusy(false);
+    }
   };
-  // Windows: the launcher's folder goes on the user's PATH, which only terminals opened after it read.
-  const userPath = status.via === "user-path";
-  const line = status.onPath
-    ? userPath
-      ? `Installed: run caveman-code in a new terminal (${status.link} is on your PATH).`
-      : `Installed: run caveman-code in any terminal (${status.link}).`
-    : status.conflict
-      ? `Something else is at ${status.link}, so it stays. Run ${status.launcher} instead.`
-      : userPath
-        ? `Start or follow this app's sessions from a terminal. Adds ${status.link} to your PATH; terminals opened after it have the command.`
-        : `Start or follow this app's sessions from a terminal. Links ${status.link}; macOS may ask for your password.`;
-  if (compact && (status.onPath || status.conflict)) return null;
+  if (compact && ((status.onPath && !status.pathMissing) || status.conflict)) return null;
+  const remove = cli.remove;
   return (
-    <SettingRow label="Command line: caveman-code" description={status.error ? `Not installed: ${status.error}` : line}>
+    <SettingRow label="Command line: caveman-code" description={cliLine(status)}>
       {!status.onPath && !status.conflict ? (
-        <Button variant="outline" disabled={busy} onClick={() => void install()}>
+        <Button variant="outline" disabled={busy} onClick={() => void change(cli.install)}>
           {busy ? "Installing…" : "Install"}
+        </Button>
+      ) : !compact && status.onPath && remove ? (
+        <Button variant="outline" disabled={busy} onClick={() => void change(remove)}>
+          {busy ? "Removing…" : "Remove"}
         </Button>
       ) : null}
     </SettingRow>
@@ -229,13 +246,17 @@ function KeepAwakeSetting() {
   );
 }
 
-/** The notch at the top of the screen (notch/NotchFeed.tsx), a Mac's: its right-click menu hides it, this brings it back. */
+/** The macOS notch and Linux tray use the same chat feed (notch/NotchFeed.tsx). */
 function NotchSetting() {
   const on = useNotchOn();
   const id = useId();
   if (!hasNotch()) return null;
   return (
-    <SettingRow id={id} label="Notch at the top of the screen" description="Marks your chats at work, over every app, and opens when one needs you.">
+    <SettingRow
+      id={id}
+      label={IS_LINUX ? "Show in system tray" : "Notch at the top of the screen"}
+      description={IS_LINUX ? "Open active chats and capture notes from your desktop panel, where supported." : "Marks your chats at work, over every app, and opens when one needs you."}
+    >
       <Switch id={id} checked={on} onCheckedChange={setNotchOn} />
     </SettingRow>
   );
@@ -245,7 +266,7 @@ function NotchSetting() {
 export function DesktopAppSettings() {
   if (!window.cavemanDesktop?.updates) return null;
   return (
-    <SettingsCard title="This app" description="Version, updates and their channel, the command line tool, sleep, the notch, and crash reports.">
+    <SettingsCard title="This app" description={`Version, updates, the command line tool, sleep${hasNotch() ? IS_LINUX ? ", the system tray" : ", the notch" : ""}, and crash reports.`}>
       <Updates />
       <CliInstall />
       <KeepAwakeSetting />

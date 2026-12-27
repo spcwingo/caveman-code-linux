@@ -26,7 +26,7 @@ describe("the later offers", () => {
   });
 
   test("the lid comes first, and Not now quiets only the offer it was said to", () => {
-    expect(pickOffer({ account: free, engines: [claude(100)], lidPaused: 2, merged: false, giftsToGive: 0, quiet: loud })?.title).toBe("2 chats paused while your Mac slept");
+    expect(pickOffer({ account: free, engines: [claude(100)], lidPaused: 2, merged: false, giftsToGive: 0, quiet: loud })?.title).toBe("2 chats paused while your computer slept");
     expect(pickOffer({ account: free, engines: [claude(100)], lidPaused: 2, merged: false, giftsToGive: 0, quiet: (id) => id === "lid" })?.id).toBe("window");
   });
 

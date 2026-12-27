@@ -20,13 +20,16 @@ export function osOf(nav: NavigatorLike | undefined): Os {
   // The test the shortcuts always made (chrome.tsx): a Mac, and the iPad and iPhone that type with ⌘.
   if (/Mac|iPhone|iPad/.test(platform) || hint === "macOS") return "mac";
   if (hint === "Windows" || /^Win/.test(platform) || /Windows NT/.test(nav.userAgent ?? "")) return "windows";
-  if (hint === "Linux" || /Linux/.test(platform)) return "linux";
+  // Android browsers can report Linux in both platform and the user agent.
+  if (hint === "Android" || /Android|CrOS/.test(nav.userAgent ?? "")) return "other";
+  if (hint === "Linux" || /Linux/.test(platform) || /\bLinux\b/.test(nav.userAgent ?? "")) return "linux";
   return "other";
 }
 
 export const OS: Os = osOf(typeof navigator === "undefined" ? undefined : (navigator as NavigatorLike));
 export const IS_MAC = OS === "mac";
 export const IS_WINDOWS = OS === "windows";
+export const IS_LINUX = OS === "linux";
 
 /** What the computer is called: "Mac", "PC" (Windows' own word, as in This PC), else "computer". */
 export const computerNoun = (os: Os): string => (os === "mac" ? "Mac" : os === "windows" ? "PC" : "computer");

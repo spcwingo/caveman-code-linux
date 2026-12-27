@@ -17,6 +17,8 @@ import { join, resolve } from "node:path";
 
 import { hostCommand } from "../../../packages/runtime/scripts/hostCommand.ts";
 
+import { packagedPaths } from "./packaged-paths.mjs";
+
 const desktopDir = fileURLToPath(new URL("..", import.meta.url));
 const win = process.platform === "win32";
 const fixture = process.argv.includes("--fixture");
@@ -25,7 +27,7 @@ const appOverride = appArg < 0 ? undefined : process.argv[appArg + 1];
 if (appArg >= 0 && !appOverride) throw new Error("--app needs the app's executable");
 const packaged = process.argv.includes("--packaged") || appOverride !== undefined;
 
-if (!existsSync(join(desktopDir, "../web/dist/index.html"))) {
+if (!packaged && !existsSync(join(desktopDir, "../web/dist/index.html"))) {
   // pnpm is pnpm.cmd on Windows, which runs only through cmd.exe (hostCommand.ts).
   const web = hostCommand("pnpm", ["--filter", "@caveman-app/web", "build"]);
   spawnSync(web.file, web.args, { shell: web.shell, stdio: "inherit" });
@@ -43,15 +45,16 @@ const env = {
   ...(win ? { USERPROFILE: temp, APPDATA: join(temp, "AppData", "Roaming"), LOCALAPPDATA: join(temp, "AppData", "Local") } : {}),
   CLAUDE_CONFIG_DIR: join(temp, "claude"),
   CODEX_HOME: join(temp, "codex"),
+  CAVEMAN_CODE_HOME: join(temp, ".caveman-code"),
   XDG_CONFIG_HOME: join(temp, "config"),
+  XDG_CACHE_HOME: join(temp, "cache"),
+  XDG_DATA_HOME: join(temp, "data"),
   ELECTRON_ENABLE_LOGGING: "1",
   ...(fixture ? { CAVEMAN_RUNTIME_ENTRY: join(desktopDir, "test/fixture-runtime.mjs") } : {}),
 };
 delete env.ELECTRON_RUN_AS_NODE;
 
-const built = win
-  ? `release/${process.arch === "x64" ? "win-unpacked" : `win-${process.arch}-unpacked`}/Caveman Code.exe`
-  : `release/${process.arch === "x64" ? "mac" : `mac-${process.arch}`}/Caveman Code.app/Contents/MacOS/Caveman Code`;
+const built = packagedPaths().executable;
 const app = appOverride === undefined ? join(desktopDir, built) : resolve(appOverride);
 if (packaged && !existsSync(app)) throw new Error(`${app} does not exist: run scripts/package.mjs first`);
 const [executable, ...appArgs] = packaged ? [app] : [createRequire(import.meta.url)("electron"), "."];
@@ -85,7 +88,7 @@ child.on("exit", (code, signal) => {
   }
   const lines = output.split(/\r?\n/).filter((line) => /SMOKE|runtime:|capture:|fixture runtime|Content Security Policy|Uncaught/.test(line));
   console.log(lines.join("\n"));
-  const fatal = ["Cannot find module", "MODULE_NOT_FOUND", "Refused to", "Uncaught Error", "Uncaught TypeError", "Uncaught ReferenceError", "Debugger listening"].filter((p) =>
+  const fatal = ["The Caveman engine could not be loaded", "Cannot find module", "MODULE_NOT_FOUND", "Refused to", "Uncaught Error", "Uncaught TypeError", "Uncaught ReferenceError", "Debugger listening"].filter((p) =>
     output.includes(p),
   );
   const passed = code === 0 && output.includes("SMOKE PASS") && fatal.length === 0;

@@ -1,0 +1,13 @@
+#!/bin/sh
+# Run the terminal client without loading Electron or requiring a display.
+# Resolve our own mount even when called from inside another AppImage.
+set -eu
+APPDIR=$(dirname "$(readlink -f "$0")")
+export APPDIR
+if [ "${1:-}" = --caveman-cli ]; then
+  shift
+  exec "$APPDIR/resources/runtime/node" --disable-sigusr1 "$APPDIR/resources/runtime/bin.mjs" code "$@"
+fi
+# Keep Chromium's sandbox enabled. Use the deb on distributions requiring an
+# AppArmor profile for user namespaces.
+exec "$APPDIR/caveman-code-desktop" "$@"

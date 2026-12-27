@@ -22,7 +22,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
 import type * as Harness from "@caveman-ai/harness";
-import type { AgentEnvironment } from "@caveman-ai/agent/plugins";
+import type { AgentEnvironment } from "./skills.ts";
 import { MEMORY_ROOT, type MemoryCopyWrite } from "@caveman-app/engine-core/server/SessionPlugins";
 import type { IgnoreMatcher } from "@caveman-app/shared/ignorePaths";
 

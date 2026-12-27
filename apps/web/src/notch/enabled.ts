@@ -17,5 +17,5 @@ export function setNotchOn(on: boolean): void {
 
 export const useNotchOn = (): boolean => useSyncExternalStore(subscribe, isOn);
 
-/** A desktop app that has a notch to show: a Mac's (apps/desktop src/preload.ts). */
+/** The macOS notch and the Linux system tray share the same feed and visibility setting. */
 export const hasNotch = (): boolean => window.cavemanDesktop?.notch !== undefined;

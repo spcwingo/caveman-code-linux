@@ -6,7 +6,7 @@ import { click, mount } from "./chief-browser.fixture.ts";
 import { createElement } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { RuntimeFixture, WebWindowFixture } from "../state/runtime.tsx";
-import { DOWNLOAD_URL, type MacHere } from "../state/sync/web-window.ts";
+import { DOWNLOAD_URL, LINUX_SETUP_URL, type MacHere } from "../state/sync/web-window.ts";
 import { ChiefRoute } from "./Chief.tsx";
 
 const cleanups: Array<() => Promise<void>> = [];
@@ -82,7 +82,7 @@ async function chiefOnCloud(mac: MacHere) {
 }
 
 test("no Mac signed in: the page says where the Chief is and offers the Mac app, and asks the Cloud computer for no Chief", async () => {
-  // The download is a Mac's (web-window.ts canGetMacHere); a browser on any other computer is told so instead.
+  // The download is a Mac's (web-window.ts desktopHere); a browser on any other computer is told so instead.
   vi.stubGlobal("navigator", { platform: "MacIntel", userAgent: "Macintosh", maxTouchPoints: 0 });
   const page = await chiefOnCloud({ kind: "none" });
   expect(page.said()).toContain("Your Chief is on your Mac");
@@ -94,6 +94,14 @@ test("no Mac signed in: the page says where the Chief is and offers the Mac app,
   // No Chief is read, made or written to on a Cloud computer, and with none there is no box to write in.
   expect(page.calls.filter((m) => m.startsWith("chief."))).toEqual([]);
   expect(page.button("Send")).toBeUndefined();
+});
+
+test("on Linux the Chief page points to desktop setup on Linux", async () => {
+  vi.stubGlobal("navigator", { platform: "Linux x86_64" });
+  const page = await chiefOnCloud({ kind: "none" });
+  expect(page.said()).toContain("Your Chief is on your computer");
+  expect(page.said()).not.toContain("Mac");
+  expect(page.button("Linux setup")?.getAttribute("href")).toBe(LINUX_SETUP_URL);
 });
 
 test("a Mac on line that never met this browser: one button connects to it, and the Mac then asks", async () => {

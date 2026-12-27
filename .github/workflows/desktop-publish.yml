@@ -1,7 +1,6 @@
-# Makes a staged desktop release current on https://download.caveman.so/code/mac
-# and /code/win: installed apps update to it and the Download buttons on
-# caveman.so serve it. A release staged without a Windows build (desktop-release.yml
-# skips it while Windows signing is not set up) leaves code/win as it was.
+# Makes a staged release current on https://download.caveman.so/code/{mac,win,linux}.
+# Installed apps update to it and the Download buttons on caveman.so serve it.
+# A release without Windows or predating Linux leaves those feeds as they were.
 # Runs when a person publishes the draft desktop-release.yml made (which also
 # creates its desktop-v tag), or by hand with the version of an earlier staged
 # release, to send new downloads back to it (installed apps never downgrade).
@@ -50,12 +49,27 @@ jobs:
           s3() { aws s3 --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" "$@"; }
           bucket=s3://caveman-downloads/code/mac
           winbucket=s3://caveman-downloads/code/win
+          linuxbucket=s3://caveman-downloads/code/linux
           windows=false
           if s3 ls "$winbucket/$VERSION/latest.yml" > /dev/null; then windows=true; fi
+          linux=false
+          if head=$(aws s3api head-object --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" --bucket caveman-downloads --key "code/linux/$VERSION/latest-linux.yml" 2>&1); then
+            s3 ls "$linuxbucket/$VERSION/latest-linux-arm64.yml" > /dev/null
+            linux=true
+          elif ! grep -qE '\(404\)|Not Found|NoSuchKey' <<< "$head"; then
+            echo "::error::could not check the Linux release: $head"
+            exit 1
+          fi
           # Stable names for the site's links; a short cache so a new release reaches them within minutes.
           for arch in arm64 x64; do
             s3 cp "$bucket/Caveman-Code-$VERSION-$arch.dmg" "$bucket/Caveman-Code-$arch.dmg" \
               --metadata-directive REPLACE --content-type application/x-apple-diskimage --cache-control "public, max-age=300"
+            if [ "$linux" = true ]; then
+              for ext in AppImage deb; do
+                s3 cp "$linuxbucket/Caveman-Code-$VERSION-$arch.$ext" "$linuxbucket/Caveman-Code-$arch.$ext" \
+                  --metadata-directive REPLACE --content-type application/octet-stream --cache-control "public, max-age=300"
+              done
+            fi
           done
           if [ "$windows" = true ]; then
             s3 cp "$winbucket/Caveman-Code-Setup-$VERSION-x64.exe" "$winbucket/Caveman-Code-Setup-x64.exe" \
@@ -65,6 +79,15 @@ jobs:
           s3 cp "$bucket/$VERSION/latest-mac.yml" "$bucket/latest-mac.yml" \
             --metadata-directive REPLACE --content-type text/yaml --cache-control "no-cache"
           echo "Caveman Code $VERSION is current: https://download.caveman.so/code/mac/latest-mac.yml" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$linux" = true ]; then
+            for feed in latest-linux.yml latest-linux-arm64.yml; do
+              s3 cp "$linuxbucket/$VERSION/$feed" "$linuxbucket/$feed" \
+                --metadata-directive REPLACE --content-type text/yaml --cache-control "no-cache"
+              echo "and https://download.caveman.so/code/linux/$feed" >> "$GITHUB_STEP_SUMMARY"
+            done
+          else
+            echo "$VERSION has no Linux build: code/linux stays as it was" >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [ "$windows" = true ]; then
             s3 cp "$winbucket/$VERSION/latest.yml" "$winbucket/latest.yml" \
               --metadata-directive REPLACE --content-type text/yaml --cache-control "no-cache"

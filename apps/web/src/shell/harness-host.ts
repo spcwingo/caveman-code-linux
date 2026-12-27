@@ -1,5 +1,5 @@
 // The harness pages (new-chat.browser.tsx, web-window.browser.tsx) assert "Download for Mac", which a browser shows
-// only on a Mac (state/sync/web-window.ts canGetMacHere). So they run as a Mac whatever computer opens them; add
+// only on a Mac (state/sync/web-window.ts desktopHere). So they run as a Mac whatever computer opens them; add
 // ?host=real to use this computer's own answer instead. Import this first: modules read the platform as they load.
 /** Whether this page stands in for a Mac (the default). */
 export const AS_MAC =

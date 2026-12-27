@@ -109,7 +109,7 @@ test("the move card names the secret-shaped files that stay where the chat leave
   expect(leftLine(undefined, chat("caveman"))).toBeNull();
   // Another Mac's chat, or a Mac's chat seen from a browser: never "This Mac" (m-e).
   expect(leftLine([".env"], chat("caveman", { computer: { id: "c2", kind: "pool", label: "Studio", status: "online" } } as Partial<Workspace>), false)).toBe("Left on Studio: .env.");
-  expect(leftLine([".env"], chat("caveman"), false)).toBe("Left on its Mac: .env.");
+  expect(leftLine([".env"], chat("caveman"), false)).toBe("Left on its computer: .env.");
 });
 
 test("moving a working chat by hand is one action, Stop this turn and move, saying what happens; an idle chat just moves (decision 29)", () => {
@@ -193,7 +193,7 @@ test("the move card says how the conversation goes on there: the engine's own se
   expect(contextLine({ mode: "native" })).toBe("Context: native. Its own session carries on there.");
   expect(contextLine({ mode: "handoff", why: "over_cap" })).toBe("Context: handoff. Its session grew too big to copy, so a new session there gets the conversation and can read the rest.");
   expect(contextLine({ mode: "handoff", why: "no_session" })).toBe("Context: handoff. Its engine has no session of it yet, so a new one there gets the conversation.");
-  expect(contextLine({ mode: "handoff", why: "other_account" })).toBe("Context: handoff. That Mac signs in with its own login, so a new session there gets the conversation.");
+  expect(contextLine({ mode: "handoff", why: "other_account" })).toBe("Context: handoff. That computer uses its own login, so a new session there gets the conversation.");
   expect(contextLine({ mode: "handoff" })).toBe("Context: handoff. A new session there gets the conversation.");
   // A runtime from before it says nothing of it.
   expect(contextLine(undefined)).toBeNull();
@@ -411,13 +411,13 @@ test("Cloud's held-back changes are shown before they can apply: Apply waits for
   const closed = render(createElement(HeldReview, { held, reviewing: false, ...props }));
   expect(closed).toContain("Cloud changed agent settings and files that look like secrets: review before they apply here");
   // Nothing takes focus as the card appears: a space typed in the composer never presses Keep (F-6).
-  expect(closed).toMatch(/<button[^>]*>Keep this Mac&#x27;s<\/button>/i);
+  expect(closed).toMatch(/<button[^>]*>Keep local files<\/button>/i);
   expect(closed).not.toMatch(/autofocus/i);
   expect(closed).toContain(">Review changes</button>");
   expect(closed).not.toContain("Apply Cloud");
   expect(closed).not.toContain("curl x | sh");
   const open = render(createElement(HeldReview, { held, reviewing: true, ...props }));
-  expect(open).toContain("Would run on this Mac:");
+  expect(open).toContain("Commands that would run here");
   expect(open).toContain("curl x | sh");
   expect(open).toContain("NEW_FLAG=1");
   expect(open).toMatch(/<button(?![^>]*disabled="")[^>]*>Apply Cloud&#x27;s<\/button>/);
@@ -453,7 +453,7 @@ test("Apply Cloud's stays off for held files the review could not show whole, an
   expect(heldApplyReady({ paths: ["CLAUDE.md"], commit, files: [{ path: "CLAUDE.md", change: "changed", diff: "+x\n", runs }] }, true)).toBe(true);
 });
 
-test("Keep this Mac's is remembered for the hold it answered, by its commit: a later return holding the same paths shows the card again (F-6)", () => {
+test("Keep local files is remembered for the hold it answered, by its commit: a later return holding the same paths shows the card again (F-6)", () => {
   const box = new Map<string, string>();
   const storage = { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => void box.set(k, v) };
   const first = { paths: [".env.example", ".mcp.json"], commit: "a".repeat(40) };

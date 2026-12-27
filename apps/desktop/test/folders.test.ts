@@ -29,7 +29,21 @@ test("Windows opens Windows Terminal in the folder when it is installed, else a 
     cwd: "C:\\src\\a;b & 100%",
     verbatim: true,
   });
-  expect(terminalCommand("/home/me", "linux")).toBeNull();
+});
+
+test("Linux starts the preferred terminal in the project without a shell or path arguments", () => {
+  const dir = "/projects/\"; echo $HOME && 100%";
+  const PATH = ":.:bin:/custom:/usr/bin";
+  const available = (path: string) => ["/custom/kitty", "/usr/bin/xdg-terminal-exec", "/usr/bin/x-terminal-emulator"].includes(path);
+  for (const TERMINAL of ["kitty", "/custom/kitty"]) {
+    expect(terminalCommand(dir, "linux", { PATH, TERMINAL }, available)).toEqual({ command: "/custom/kitty", args: [], cwd: dir });
+  }
+  for (const TERMINAL of ["kitty -e sh", "bin/kitty", "missing", "./kitty"]) {
+    expect(terminalCommand(dir, "linux", { PATH, TERMINAL }, available)).toEqual({ command: "/usr/bin/xdg-terminal-exec", args: [], cwd: dir });
+  }
+  expect(terminalCommand(dir, "linux", { PATH }, (path) => path === "/usr/bin/konsole")).toEqual({ command: "/usr/bin/konsole", args: [], cwd: dir });
+  expect(terminalCommand(dir, "linux", { PATH: ".::bin" }, () => true)).toBeNull();
+  expect(terminalCommand(dir, "linux", { PATH }, () => false)).toBeNull();
 });
 
 test("Windows never runs a program by a path relative to the folder", () => {

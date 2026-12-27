@@ -15,7 +15,9 @@ const versions = (name: string) => [...new Set([...lock.matchAll(new RegExp(`^  
 const PATCHED_UNDICI: Record<string, readonly [number, number]> = { "6": [29, 1], "7": [30, 1], "8": [12, 2] };
 
 it("installs one pi-ai, and every undici at a patched version", () => {
-  const piAi = [...new Set([...lock.matchAll(/^  '@earendil-works\/pi-ai@1\.3\.0\(([^']*)\)':$/gm)].map((m) => m[1]))];
+  // Count all installed versions and peer sets, including snapshots without peers.
+  const snapshots = lock.slice(lock.indexOf("\nsnapshots:\n"));
+  const piAi = [...snapshots.matchAll(/^  '@earendil-works\/pi-ai@([^']+)':/gm)];
   expect(piAi).toHaveLength(1);
   // Installed versions only: the overrides block names a range ("undici@7: ...").
   const undici = versions("undici").filter((v) => /^\d+\.\d+\.\d+$/.test(v));

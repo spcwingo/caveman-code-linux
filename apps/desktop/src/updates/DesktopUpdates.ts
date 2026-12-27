@@ -1,24 +1,25 @@
-// Auto-update from the public feeds (src/updates/updateChannels.ts): Stable at https://download.caveman.so/code/mac
-// or /code/win (scripts/package.mjs writes it into <resources>/app-update.yml; .github/workflows/desktop-release.yml
-// stages a build there and desktop-publish.yml makes it the one installed apps fetch), Nightly at /code/nightly/mac
-// or /code/nightly/win (.github/workflows/desktop-nightly.yml). The feeds are public files, so a check carries no
+// Auto-update from the public feeds (src/updates/updateChannels.ts): Stable at https://download.caveman.so/code/{mac,win,linux}
+// (scripts/package.mjs writes it into <resources>/app-update.yml; .github/workflows/desktop-release.yml stages
+// a build there and desktop-publish.yml makes it the one installed apps fetch), Nightly at /code/nightly/{mac,win,linux}
+// (.github/workflows/desktop-nightly.yml). The feeds are public files, so a check carries no
 // login and no token.
 // Ported from T3 Code (MIT), apps/desktop/src/updates/DesktopUpdates.ts @ 67eebaca23, without its Effect services:
 // the state moves through updateMachine.ts, an update is offered only when it is on the channel picked and newer
 // than this build (never older, whichever channel), found updates download in the background, and they install on
-// the next quit or on "Restart to Update". macOS installs through Squirrel.Mac; Windows runs the NSIS installer
-// electron-updater downloaded (and, in a signed build, checked against this app's publisher) silently, then
-// reopens the app. Dropped from T3: the managed policy (this app has no managed settings), Linux packages, the
+// the next quit or on "Restart to Update". Linux replaces a running AppImage in place. Dropped from T3: the managed policy, the
 // backend pool's stop and restart around an install (main.ts stops the runtime), remote installs.
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { app, autoUpdater as squirrel } from "electron";
 import {
-  autoUpdater,
+  autoUpdater as nativeUpdater,
+  type AppUpdater,
   CancellationToken,
   type ProgressInfo,
   type UpdateInfo,
 } from "electron-updater";
+import { linuxInstall, type LinuxInstall } from "../linuxInstall.ts";
+import { appImageUpdater } from "./linuxUpdates.ts";
 import { normalizeReleaseNotes } from "./releaseNotes.ts";
 import {
   appUpdateFeed,
@@ -66,11 +67,16 @@ export const updateDisabledReason = (build: {
   packaged: boolean;
   smoke: boolean;
   feed: string | undefined;
+  linux?: LinuxInstall | undefined;
 }): string | null => {
   if (!build.packaged) return "Updates are off in development builds.";
   if (build.smoke) return "Updates are off in the smoke test.";
+  if (build.linux?.kind === "deb")
+    return "Download and install the latest .deb to update this system package.";
   if (build.feed === undefined)
     return "This build was made on this computer and has no update feed.";
+  if (build.linux?.kind === "directory")
+    return "Automatic updates on Linux require launching the AppImage.";
   return null;
 };
 
@@ -87,6 +93,8 @@ const readInstallRecord = (file: string): InstallRecord | undefined => {
 
 export class Updates {
   private state: UpdateState;
+  /** Assigned only after start has determined the installation can update itself. */
+  private updater!: AppUpdater;
   private timer: NodeJS.Timeout | undefined;
   private readonly log: (line: string) => void;
   private readonly channelFile: string;
@@ -100,13 +108,12 @@ export class Updates {
   /**
    * Set by main.ts: Restart to Update (or Squirrel.Mac) is quitting the app to install. It runs synchronously,
    * before the app's own before-quit, which must then let the quit through: cancelling it to stop the runtime
-   * first breaks the native updater's install and relaunch on macOS (T3 Code, app/DesktopLifecycle.ts).
+   * first breaks the native updater's install and relaunch on Linux.
    */
   onQuitForUpdate: () => void = () => undefined;
   /**
-   * Set by main.ts: why a ready update must not install now, or undefined. On Windows the installer replaces the app's
-   * files, its node.exe among them, and cannot while a runtime this app did not start runs it (`caveman-code` in a
-   * terminal); NSIS can then report success over a half-replaced install. Restart to Update refuses and install on
+   * Set by main.ts: why a ready update must not install now, or undefined. On Linux the installer replaces the app's
+   * files, and cannot while a runtime this app did not start runs it (`caveman-code` in a terminal). Restart to Update refuses and install on
    * quit is skipped while it says so; the update stays ready for when it no longer does.
    */
   installBlocked: () => string | undefined = () => undefined;
@@ -115,7 +122,7 @@ export class Updates {
     | { version: string; token: CancellationToken; done: Promise<unknown> }
     | undefined;
   /**
-   * Windows: an installer electron-updater holds that the channel picked would not offer. Kept from installing at
+   * Linux: an installer electron-updater holds that the channel picked would not offer. Kept from installing at
    * quit (electron-updater would run whatever it last downloaded) until a channel offers it again.
    */
   private keptFromQuit: string | null = null;
@@ -186,13 +193,17 @@ export class Updates {
     if (record && notApplied === null) rmSync(this.installFile, { force: true });
     if (notApplied !== null)
       this.log(`updates: the install of ${notApplied} did not take; this is still ${version}`);
+    const linux = process.platform === "linux" && app.isPackaged ? linuxInstall() : undefined;
     const disabled = updateDisabledReason({
       packaged: app.isPackaged,
       smoke,
       feed: this.stableFeed,
+      linux,
     });
-    this.set(initialUpdateState(version, this.state.channel, disabled, notApplied));
-    if (disabled !== null) return;
+    const initial = initialUpdateState(version, this.state.channel, disabled, notApplied);
+    if (disabled !== null) return this.set(initial);
+    const autoUpdater = linux?.kind === "AppImage" ? appImageUpdater(linux) : nativeUpdater;
+    this.updater = autoUpdater;
     autoUpdater.logger = null;
     // Found updates are judged first (offerable) and only then downloaded: autoDownload would fetch any newer
     // build the feed names, whatever its channel.
@@ -209,14 +220,14 @@ export class Updates {
       if (this.state.status === "downloading")
         this.set(onDownloadProgress(this.state, progress.percent));
     });
-    // On macOS electron-updater says "downloaded" before Squirrel.Mac has checked the new app's signature
-    // against this one's; only Squirrel's own event means a restart will install it. Elsewhere there is no
+    // On Linux electron-updater says "downloaded" after the new app's signature
+    // against this one's; only the updater's own event means a restart will install it. Elsewhere there is no
     // such step: electron-updater's own event is the ready installer (T3's DesktopUpdates does the same).
-    if (process.platform === "darwin") {
+    if (process.platform === "linux") {
       autoUpdater.on("update-downloaded", () => {
         if (this.state.status === "downloading") this.set(onDownloadProgress(this.state, 100));
       });
-      // Squirrel.Mac took it and installs it at quit, whatever channel is picked by now: say so when that changed.
+      // The updater took it and installs it at quit, whatever channel is picked by now: say so when that changed.
       squirrel.on("update-downloaded", () => {
         const staged = this.download?.version ?? this.state.next ?? version;
         const ready = onDownloaded(this.state, staged);
@@ -239,7 +250,7 @@ export class Updates {
         this.set(onDownloaded(this.state, info.version));
       });
     }
-    // Squirrel.Mac emits it, and electron-updater emits it on the same emitter for the NSIS installer.
+    // Squirrel.Mac emits it, and electron-updater emits it on the same emitter for NSIS and AppImage.
     squirrel.on("before-quit-for-update", () => {
       this.log("updates: quitting to install");
       this.onQuitForUpdate();
@@ -256,11 +267,23 @@ export class Updates {
     });
     this.timer = setTimeout(() => void this.check(), FIRST_CHECK_MS);
     setInterval(() => void this.check(), CHECK_EVERY_MS).unref();
+    // Startup recovery may check synchronously the moment it sees the idle state.
+    this.set(initial);
   }
 
   private useFeed(channel: UpdateChannel) {
     if (this.stableFeed === undefined) return;
-    autoUpdater.setFeedURL({ provider: "generic", url: feedUrl(channel, this.stableFeed) });
+    // Check if stableFeed is a GitHub URL (set by appUpdateFeed for github provider)
+    const githubMatch = this.stableFeed.match(/^https:\/\/github\.com\/([^/]+)\/([^/]+)/);
+    if (githubMatch) {
+      this.updater.setFeedURL({
+        provider: "github",
+        owner: githubMatch[1],
+        repo: githubMatch[2],
+      });
+    } else {
+      this.updater.setFeedURL({ provider: "generic", url: feedUrl(channel, this.stableFeed) });
+    }
   }
 
   /** A build the feed offers: downloaded only when it is on the channel picked and newer than this one. */
@@ -282,7 +305,7 @@ export class Updates {
       ),
     );
     const token = new CancellationToken();
-    const done = autoUpdater.downloadUpdate(token).catch((error: unknown) => {
+    const done = this.updater.downloadUpdate(token).catch((error: unknown) => {
       // A channel switch cancelled it (setChannel); that is no failure.
       if (!token.cancelled) this.failed(redact(error));
     });
@@ -323,7 +346,7 @@ export class Updates {
       return this.current;
     this.set(onCheckStart(this.state, this.now));
     try {
-      await autoUpdater.checkForUpdates();
+      await this.updater.checkForUpdates();
     } catch (error) {
       // electron-updater also emits "error"; set it here when it did not.
       if (this.state.status === "checking")
@@ -367,21 +390,21 @@ export class Updates {
 
   /**
    * Quits, installs the downloaded update and reopens the app. Resolves false when it will not quit: no update ready,
-   * installBlocked, or (Windows) electron-updater found no installer to run; the app then carries on.
+   * installBlocked, or electron-updater found no installer to run. The app then carries on.
    */
   async install(): Promise<boolean> {
     if (this.state.status !== "ready" || this.installBlocked() !== undefined) return false;
     this.recordInstall();
     if (process.platform === "darwin") {
-      autoUpdater.quitAndInstall();
+      this.updater.quitAndInstall();
       return true;
     }
-    // Windows: the installer runs silently, then reopens the app. electron-updater emits before-quit-for-update and
-    // quits on the next turn once it started the installer, and does neither when it could not (it emits "error").
+    // Linux replaces the AppImage. Once successful electron-updater emits
+    // before-quit-for-update and quits on the next turn. Otherwise it emits "error" and stays open.
     let quitting = false;
     const quits = () => (quitting = true);
     squirrel.once("before-quit-for-update", quits);
-    autoUpdater.quitAndInstall(true, true);
+    this.updater.quitAndInstall(true, true);
     await new Promise((resolve) => setImmediate(resolve));
     squirrel.off("before-quit-for-update", quits);
     if (!quitting) {

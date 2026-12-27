@@ -35,14 +35,14 @@
     "test": "vitest run --config ../../vitest.config.ts --dir ."
   },
   "dependencies": {
-    "@caveman-ai/agent": "^1.0.0",
     "@caveman-ai/harness": "^1.0.0",
     "@caveman-app/engine-core": "workspace:*",
     "@caveman-app/protocol": "workspace:*",
     "@caveman-app/shared": "workspace:*",
     "@earendil-works/pi-ai": "1.4.0",
     "effect": "catalog:",
-    "undici": "7.30.1"
+    "undici": "7.30.1",
+    "yaml": "catalog:"
   },
   "devDependencies": {
     "@caveman-app/engine-testing": "workspace:*",

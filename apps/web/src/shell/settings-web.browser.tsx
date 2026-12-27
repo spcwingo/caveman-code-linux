@@ -149,11 +149,11 @@ const CASES: Record<string, Case> = {
     says: ["Used up until", "now on your Anthropic key", "Claude plan", "Anthropic key"],
     never: [...NEVER, "Compact idle chats", "Use everywhere"],
   },
-  // Nothing connected: both agents say where, and a Claude plan can be pasted under No Mac?.
+  // Nothing connected: both agents say where, and a Claude plan can be pasted under No desktop app?.
   "models-empty": {
     path: "/settings/models",
     connections: [],
-    press: ["Claude Agent", "No Mac?"],
+    press: ["Claude Agent", "No desktop app?"],
     lands: "/settings/models",
     says: [
       "Not signed in · connect from the desktop app",

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { UpdateState } from "../state/desktop.ts";
-import { updateLine } from "./DesktopAppSettings.tsx";
+import { cliLine, updateLine } from "./DesktopAppSettings.tsx";
 
 const base: UpdateState = {
   status: "idle",
@@ -15,6 +15,16 @@ const base: UpdateState = {
   notes: [],
   notApplied: null,
 };
+
+test("Linux setup names the user link and explains how to run it when the desktop lacks ~/.local/bin", () => {
+  const base = { launcher: "~/.caveman-code/bin/caveman-code", link: "~/.local/bin/caveman-code", conflict: false, onPath: false };
+  expect(cliLine(base, true)).toContain(`Link ${base.link}`);
+  expect(cliLine(base, true)).not.toMatch(/macOS|password/);
+  expect(cliLine({ ...base, onPath: true, pathMissing: true }, true)).toContain("add ~/.local/bin");
+  expect(cliLine({ ...base, onPath: true }, true)).toContain("Run caveman-code");
+  expect(cliLine({ ...base, conflict: true }, true)).toContain(base.launcher);
+  expect(cliLine(base, false)).toContain("macOS");
+});
 
 test("Settings > General says where the updater is in one sentence", () => {
   expect(

@@ -5,8 +5,34 @@
  *
  * @module provider-caveman/server/execution
  */
-import type { ExecutionBackend } from "@caveman-ai/agent/execution-backend";
 import * as Context from "effect/Context";
+
+/** Buffered command and file transport supplied by the runtime's Cloud tools container. */
+export interface ExecRequest {
+  readonly command: string;
+  readonly args: readonly string[];
+  readonly cwd: string;
+  readonly env: Readonly<Record<string, string>>;
+  readonly timeoutMs: number;
+  readonly maxOutputBytes: number;
+  readonly signal?: AbortSignal;
+}
+
+export interface ExecResult {
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly code: number | null;
+  readonly timedOut: boolean;
+  readonly truncated: boolean;
+  readonly startFailed?: boolean;
+}
+
+export interface ExecutionBackend {
+  readonly id: string;
+  exec(request: ExecRequest): Promise<ExecResult>;
+  readFile(path: string, options?: { maxBytes?: number }): Promise<Uint8Array>;
+  writeFile(path: string, data: Uint8Array): Promise<void>;
+}
 
 export class CavemanExecutionBackend extends Context.Reference<ExecutionBackend | undefined>("caveman/provider-caveman/ExecutionBackend", {
   defaultValue: () => undefined,

@@ -70,7 +70,9 @@ describe("update channels", () => {
         "provider: generic\nurl: https://download.caveman.so/code/mac\nupdaterCacheDirName: x\n",
       ),
     ).toBe("https://download.caveman.so/code/mac");
-    expect(appUpdateFeed("provider: github\nowner: x\n")).toBeUndefined();
+    expect(appUpdateFeed("provider: github\nowner: caveman-ai\nrepo: caveman-code\n")).toBe(
+      "https://github.com/caveman-ai/caveman-code"
+    );
     expect(appUpdateFeed("provider: generic\nurl: file:///etc\n")).toBeUndefined();
   });
 

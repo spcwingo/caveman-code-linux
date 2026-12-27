@@ -10,6 +10,9 @@ test("reads the OS from Chromium's client hints, navigator.platform or the user 
   // A browser that reports nothing in navigator.platform still names Windows in its user agent.
   expect(osOf({ platform: "", userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" })).toBe("windows");
   expect(osOf({ userAgentData: { platform: "Linux" }, platform: "Linux x86_64" })).toBe("linux");
+  expect(osOf({ userAgent: "Mozilla/5.0 (X11; Linux x86_64)" })).toBe("linux");
+  expect(osOf({ platform: "Linux armv8l", userAgent: "Mozilla/5.0 (Linux; Android 14)" })).toBe("other");
+  expect(osOf({ platform: "Linux x86_64", userAgent: "Mozilla/5.0 (X11; CrOS x86_64)" })).toBe("other");
   expect(osOf({ platform: "" })).toBe("other");
   expect(osOf(undefined)).toBe("other");
 });

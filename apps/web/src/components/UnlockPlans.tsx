@@ -15,7 +15,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { openSoon } from "../panels/browser/BrowserBar.tsx";
 import { funnelStep } from "../state/desktop.ts";
 import { CLOUD_HOSTED, requestId, useRuntimeClient, useRuntimeSelector } from "../state/runtime.tsx";
-import { freeWay } from "../state/sync/web-window.ts";
+import { freeWay, type DesktopPlatform } from "../state/sync/web-window.ts";
 import { canManageBilling, planPrice, yearlySaving } from "../routes/settings/account-model.ts";
 import { COLUMN_STATS, grew, paidPlan, planColumns, recommended, unlockedLine, usageSlot, type AccountSource, type PlanColumn } from "./unlock-model.ts";
 import { MascotOnFloor } from "./EmptyState.tsx";
@@ -276,8 +276,8 @@ function BigLock({ t }: { t: number }) {
  * their own subscriptions and keys (state/sync/web-window.ts freeWay). Where this browser cannot get the desktop app it
  * says so plainly, with nothing to press. Never on the desktop app itself: it already is that computer.
  */
-export function FreeWayRow({ canMac }: { canMac?: boolean | undefined }) {
-  const way = freeWay(canMac);
+export function FreeWayRow({ platform }: { platform?: DesktopPlatform }) {
+  const way = freeWay(platform);
   return (
     <div className="mt-3.5 flex items-center gap-3 px-1 text-[12.5px] leading-[17px]">
       <span className="min-w-0">

@@ -3,19 +3,22 @@
 // Ported in spirit .ts (MIT,
 // ab3a3cd1): the packaged app keeps the launcher current in the Caveman Code
 // home (~/.caveman-code/bin, never on PATH, so it shadows nothing), and on the
-// person's say-so links it into /usr/local/bin. On Windows the launcher is
+// person's say-so links it into /usr/local/bin on macOS or ~/.local/bin
+// on Linux. On Windows the launcher is
 // `caveman-code.cmd` (T3's DesktopCliShim.ts form), and installing adds its
 // folder to the user's PATH (HKCU, no administrator; upstream
 // DesktopCliCommand.ts). The name is not `caveman`, which is the v4 CLI's
 // (@caveman-ai/cli).
 import { execFile } from "node:child_process";
 import { lstatSync, mkdirSync, readFileSync, readlinkSync, symlinkSync, unlinkSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { linuxInstall } from "./linuxInstall.ts";
 import { writeFileStaged } from "./stagedWrite.ts";
 
 export const MARKER = "Written by Caveman Code: runs the desktop app's bundled runtime.";
 export const COMMAND = "caveman-code";
-export const PATH_LINK = `/usr/local/bin/${COMMAND}`;
+export const PATH_LINK = process.platform === "linux" ? join(homedir(), ".local", "bin", COMMAND) : `/usr/local/bin/${COMMAND}`;
 
 const MOVED = "Caveman Code has moved or been removed. Open the app once to update this command.";
 const shellWord = (value: string) => `'${value.replaceAll("'", `'"'"'`)}'`;
@@ -26,15 +29,21 @@ const cmdWord = (value: string) => `"${cmdText(value)}"`;
 /** The launcher: the bundled Node runs the bundled runtime's `code` command. */
 export const renderLauncher = (runtimeDir: string, platform: NodeJS.Platform = process.platform): string => {
   if (platform === "win32") return renderWindowsLauncher(runtimeDir);
+  // A mounted runtime disappears on exit. Use AppRun's CLI entry point on
+  // the original file, including on systems without a FUSE device.
+  const install = platform === "linux" ? linuxInstall(dirname(runtimeDir)) : undefined;
+  const image = install?.kind === "AppImage" ? install.path : undefined;
   return [
     "#!/bin/sh",
     `# ${MARKER}`,
-    `runtime=${shellWord(runtimeDir)}`,
-    'if [ ! -x "$runtime/node" ]; then',
+    image ? `image=${shellWord(image)}` : `runtime=${shellWord(runtimeDir)}`,
+    image ? 'if [ ! -x "$image" ]; then' : 'if [ ! -x "$runtime/node" ]; then',
     `  echo "${MOVED}" >&2`,
     "  exit 127",
     "fi",
-    'exec "$runtime/node" "$runtime/bin.mjs" code "$@"',
+    ...(image
+      ? ["if [ ! -c /dev/fuse ]; then export APPIMAGE_EXTRACT_AND_RUN=1; fi", 'exec "$image" --caveman-cli "$@"']
+      : ['exec "$runtime/node" "$runtime/bin.mjs" code "$@"']),
     "",
   ].join("\n");
 };
@@ -79,8 +88,8 @@ export const launcherPath = (home: string, platform: NodeJS.Platform = process.p
  */
 export function writeLauncher(home: string, runtimeDir: string, log: (line: string) => void, platform: NodeJS.Platform = process.platform): string | undefined {
   const path = launcherPath(home, platform);
-  const content = renderLauncher(runtimeDir, platform);
   try {
+    const content = renderLauncher(runtimeDir, platform);
     let existing: string | undefined;
     try {
       existing = readFileSync(path, "utf8");
@@ -110,8 +119,10 @@ export interface CliStatus {
   readonly onPath: boolean;
   /** PATH_LINK; on Windows, the launcher's folder. */
   readonly link: string;
-  /** How installing puts the command on PATH: a link (macOS), or the folder added to the user's PATH (Windows). */
+  /** How installing puts the command on PATH: a link (macOS/Linux), or the folder added to the user's PATH (Windows). */
   readonly via: "link" | "user-path";
+  /** On Linux the user may still need to add ~/.local/bin to the shell's PATH. */
+  readonly pathMissing?: boolean;
   /** Something else sits at PATH_LINK. */
   readonly conflict: boolean;
   readonly error?: string;
@@ -133,7 +144,8 @@ export function cliStatus(launcher: string | undefined, link = PATH_LINK): CliSt
   } catch {
     ours = false;
   }
-  return { launcher: launcher ?? null, onPath, link, via: "link", conflict: present && !onPath && !ours };
+  const pathMissing = process.platform === "linux" && !(process.env.PATH ?? "").split(":").some((dir) => dir.replace(/\/+$/, "") === dirname(link));
+  return { launcher: launcher ?? null, onPath, link, via: "link", conflict: present && !onPath && !ours, ...(pathMissing ? { pathMissing } : {}) };
 }
 
 const run = (file: string, args: ReadonlyArray<string>) =>
@@ -143,7 +155,7 @@ const run = (file: string, args: ReadonlyArray<string>) =>
  * Links `link` to the launcher. Replaces only a link to an older launcher of
  * ours; asks macOS for an administrator when /usr/local/bin is not writable.
  */
-export async function installOnPath(launcher: string | undefined, link = PATH_LINK): Promise<CliStatus> {
+export async function installOnPath(launcher: string | undefined, link = PATH_LINK, platform: NodeJS.Platform = process.platform): Promise<CliStatus> {
   const before = cliStatus(launcher, link);
   if (!launcher || before.onPath || before.conflict) return before;
   try {
@@ -157,7 +169,7 @@ export async function installOnPath(launcher: string | undefined, link = PATH_LI
       }
       symlinkSync(launcher, link);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EACCES" && (error as NodeJS.ErrnoException).code !== "EPERM") throw error;
+      if (platform !== "darwin" || !["EACCES", "EPERM"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
       // The paths travel as argv, never inside the script text.
       await run("/usr/bin/osascript", [
         "-e",
@@ -171,6 +183,18 @@ export async function installOnPath(launcher: string | undefined, link = PATH_LI
         link,
       ]);
     }
+    return cliStatus(launcher, link);
+  } catch (error) {
+    return { ...cliStatus(launcher, link), error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/** Linux: remove only the link to the current launcher. Keep the private launcher and the user's shell files. */
+export function removeFromPath(launcher: string | undefined, link = PATH_LINK): CliStatus {
+  const before = cliStatus(launcher, link);
+  if (!before.onPath) return before;
+  try {
+    unlinkSync(link);
     return cliStatus(launcher, link);
   } catch (error) {
     return { ...cliStatus(launcher, link), error: error instanceof Error ? error.message : String(error) };

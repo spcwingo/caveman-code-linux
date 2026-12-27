@@ -139,7 +139,7 @@ export function cloudNeed(engine: Pick<EngineDescriptor, "id" | "auth">, now: nu
     const until = untilText(usedUp.account.connection?.used_up_until, now, timeZone);
     return { kind: "used_up", line: until === undefined ? `${plan} plan used up.` : `${plan} plan used up until ${until}.` };
   }
-  if (states.some((c) => c.state.is === "off")) return { kind: "admin_off", line: `Your admin turned ${plan} plans off. Add ${key}, or run this chat on your Mac.` };
+  if (states.some((c) => c.state.is === "off")) return { kind: "admin_off", line: `Your admin turned ${plan} plans off. Add ${key}, or run this chat on your computer.` };
   return { kind: "connect", line: `${plan} isn't connected for Cloud.` };
 }
 
@@ -163,7 +163,7 @@ function ConnectLine({ engine }: { engine: EngineDescriptor & { id: SignInEngine
  * What a chat in Cloud is missing and its one button, for the row that holds them: a chat's own line, and New
  * chat's foot before Send. The sign-in is made on this window's own computer (the desktop app's is the person's
  * Mac), never on the chat's, and the person stays where they are. A browser window starts none: its line says the
- * Mac app connects it, and for a Claude plan "No Mac?" leads to Settings > Models & keys, where a token is pasted.
+ * Mac app connects it, and for a Claude plan "No desktop app?" leads to Settings > Models & keys, where a token is pasted.
  * `compact`: the smaller button of a foot line.
  */
 export function CloudNeedLine({ engine, need, compact = false }: { engine: SignInEngine; need: { readonly kind: string; readonly line: string; readonly account?: EngineAccount | undefined }; compact?: boolean }) {

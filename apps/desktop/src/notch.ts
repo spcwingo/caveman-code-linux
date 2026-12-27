@@ -265,7 +265,7 @@ export class NotchWindow {
       focusable: false,
       skipTaskbar: true,
       alwaysOnTop: true,
-      // Over the menu bar, against the screen's top edge: macOS keeps a window it may constrain below the bar.
+      // Over the panel, against the screen's top edge: Linux keeps a window it may constrain below the bar.
       enableLargerThanScreen: true,
       // A non-activating panel: it floats over every app, full-screen ones too, and never pulls the main window forward.
       type: "panel",

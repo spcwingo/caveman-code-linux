@@ -78,7 +78,7 @@ export async function packNpm(outDir: string, version: string): Promise<Packed> 
       cacheDir: path.join(runtimeDir, ".cache/caveman-binaries"),
     });
     // Computer use on a Mac (src/session-protocol/macDesktop): agent-desktop and its helper, in the same bin/.
-    if (process.platform === "darwin") await installAgentDesktop({ arch: process.arch === "x64" ? "x64" : "arm64", dest: stage, cacheDir: path.join(runtimeDir, ".cache/agent-desktop") });
+    if (process.platform === "darwin" || process.platform === "linux") await installAgentDesktop({ platform: process.platform, arch: process.arch === "x64" ? "x64" : "arm64", dest: stage, cacheDir: path.join(runtimeDir, ".cache/agent-desktop") });
     for (const entry of fs.readdirSync(stage)) if (entry.endsWith(".map")) fs.rmSync(path.join(stage, entry));
     const modules = path.join(stage, "node_modules");
     const bundled = fs

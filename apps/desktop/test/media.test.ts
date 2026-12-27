@@ -1,7 +1,16 @@
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("electron", () => ({ app: {}, BrowserWindow: class {}, nativeImage: {}, ShareMenu: class {}, shell: {} }));
-const { pictureStem, pngSize, readWebMedia, MAX_PICTURE_PIXELS } = await import("../src/media.ts");
+vi.mock("electron", () => ({
+  app: { getPath: () => tmpdir() },
+  BrowserWindow: { fromWebContents: () => ({}) },
+  nativeImage: { createFromBuffer: () => ({ isEmpty: () => false, toPNG: () => Buffer.from("re-encoded") }) },
+  ShareMenu: class {},
+  shell: {},
+}));
+const { pictureStem, pngSize, readWebMedia, sharePicture, MAX_PICTURE_PIXELS } = await import("../src/media.ts");
 
 describe("pictureStem", () => {
   it("keeps the person's name, never a folder, an extension or odd characters", () => {
@@ -37,6 +46,27 @@ describe("pngSize", () => {
   it("is null for anything that is not a PNG", () => {
     expect(pngSize(Buffer.from([0xff, 0xd8, 0xff, 0xe0, ...new Array(30).fill(0)]))).toBeNull();
     expect(pngSize(Buffer.from("#!/bin/sh\nrm -rf ~\n".padEnd(40)))).toBeNull();
+  });
+
+  it.runIf(process.platform === "linux")("gives the mail composer a private PNG attachment and no recipients", async () => {
+    const bin = mkdtempSync(join(tmpdir(), "caveman-email-"));
+    const output = join(bin, "args");
+    writeFileSync(join(bin, "xdg-email"), '#!/bin/sh\nprintf "%s\\n" "$@" > "$ARGS_FILE"\n', { mode: 0o700 });
+    vi.stubEnv("PATH", bin);
+    vi.stubEnv("ARGS_FILE", output);
+    try {
+      const event = {} as Electron.IpcMainInvokeEvent;
+      expect(await sharePicture(event, "../My Photo.png", header(10, 10))).toBeNull();
+      const args = readFileSync(output, "utf8").trimEnd().split("\n");
+      expect(args).toEqual(["--attach", expect.any(String)]);
+      const file = args[1]!;
+      expect(basename(file)).toBe("My Photo.png");
+      expect(readFileSync(file, "utf8")).toBe("re-encoded");
+      expect(statSync(dirname(file)).mode & 0o077).toBe(0);
+      expect(statSync(file).mode & 0o077).toBe(0);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 

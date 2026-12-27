@@ -8,11 +8,12 @@
 //   build that knows them.
 // The page is plain HTML with JavaScript off; its buttons are links to ACTION_ORIGIN, which will-navigate cancels
 // and runs. Dropped from T3: the managed-policy offer and the GitHub releases page (our builds are on
-// download.caveman.so).
+// GitHub Releases).
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { BrowserWindow, clipboard, nativeTheme, shell } from "electron";
 import { compareSemverVersions } from "../../../packages/shared/src/semver.ts";
+import { linuxInstall } from "./linuxInstall.ts";
 import { channelOf, type UpdateChannel } from "./updates/updateChannels.ts";
 import type { UpdateState } from "./updates/updateMachine.ts";
 
@@ -33,7 +34,7 @@ export type RecoveryOffer =
   | { readonly kind: "downloading"; readonly version: string; readonly percent: number | null }
   /** The build that last started on this computer, to download again. */
   | { readonly kind: "reinstall"; readonly version: string }
-  /** The newest build on the channel, from download.caveman.so. */
+  /** The newest build on the channel, from GitHub Releases. */
   | { readonly kind: "download" };
 
 /** The problem report this window opens in the app's window (src/main.ts openReport, apps/web shell/ReportProblem.tsx). */
@@ -86,7 +87,7 @@ export const recoveryOffer = (
   return { kind: "download" };
 };
 
-/** A build's installer on download.caveman.so: the newest on the channel, or one version's. */
+/** A build's installer on GitHub Releases: the newest on the channel, or one version's. */
 export const downloadUrl = (
   channel: UpdateChannel,
   platform: NodeJS.Platform,
@@ -94,10 +95,12 @@ export const downloadUrl = (
   version?: string,
 ): string => {
   const at = version === undefined ? "" : `${version}-`;
-  const root = `https://download.caveman.so/code/${channel === "nightly" ? "nightly/" : ""}`;
-  return platform === "win32"
-    ? `${root}win/Caveman-Code-Setup-${at}x64.exe`
-    : `${root}mac/Caveman-Code-${at}${arch === "x64" ? "x64" : "arm64"}.dmg`;
+  if (platform === "win32") return `https://github.com/caveman-ai/caveman-code/releases/download/${at}Caveman-Code-Setup-x64.exe`;
+  if (platform === "linux") {
+    const ext = linuxInstall().kind === "deb" ? "deb" : "AppImage";
+    return `https://github.com/caveman-ai/caveman-code/releases/download/${at}Caveman-Code-${arch}.${ext}`;
+  }
+  return `https://github.com/caveman-ai/caveman-code/releases/download/${at}Caveman-Code-${arch}.dmg`;
 };
 
 const escapeHtml = (value: string) =>
@@ -116,22 +119,22 @@ const describeOffer = (offer: RecoveryOffer): { text: string; action: string } =
       return { text: "Looking for a newer version…", action: "" };
     case "update":
       return {
-        text: `Caveman Code ${offer.version} is downloaded and may fix this.`,
+        text: `Caveman Code Linux ${offer.version} is downloaded and may fix this.`,
         action: link("update", `Restart to ${offer.version}`, true),
       };
     case "downloading":
       return {
-        text: `Downloading Caveman Code ${offer.version}${offer.percent === null ? "" : ` (${Math.floor(offer.percent / 10) * 10}%)`}. It can install as soon as it is done.`,
+        text: `Downloading Caveman Code Linux ${offer.version}${offer.percent === null ? "" : ` (${Math.floor(offer.percent / 10) * 10}%)`}. It can install as soon as it is done.`,
         action: "",
       };
     case "reinstall":
       return {
-        text: `Caveman Code ${offer.version} started on this computer before. Download it and install it to go back.`,
+        text: `Caveman Code Linux ${offer.version} started on this computer before. Download it and install it to go back.`,
         action: link("download", `Download ${offer.version}`, true),
       };
     case "download":
       return {
-        text: "Download the newest Caveman Code and install it over this one.",
+        text: "Download the newest Caveman Code Linux and install it over this one.",
         action: link("download", "Download the newest", true),
       };
   }
@@ -146,11 +149,11 @@ export const recoveryHtml = (input: {
   const { failure, offer } = input;
   const refused = failure.kind === "refused-data";
   const title = refused
-    ? "Your chats were opened by a newer Caveman Code"
-    : "Caveman Code's runtime keeps stopping";
+    ? "Your chats were opened by a newer Caveman Code Linux"
+    : "Caveman Code Linux's runtime keeps stopping";
   const why = refused
-    ? "A newer version of Caveman Code last opened your chats and settings, and this one can't read what it saved. Nothing was changed or deleted: they open again in a version at least as new."
-    : "It stopped several times in a row while starting, so Caveman Code stopped restarting it. Your chats are kept and come back once it runs.";
+    ? "A newer version of Caveman Code Linux last opened your chats and settings, and this one can't read what it saved. Nothing was changed or deleted: they open again in a version at least as new."
+    : "It stopped several times in a row while starting, so Caveman Code Linux stopped restarting it. Your chats are kept and come back once it runs.";
   const detail = failure.detail?.trim() || "It wrote no error.";
   const { text, action } = describeOffer(offer);
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${escapeHtml(title)}</title><style>
@@ -170,7 +173,7 @@ pre{flex:1;min-height:60px;margin:0;overflow:auto;background:var(--code);border:
 <p>${escapeHtml(text)}</p>
 <div class="actions">${action}${refused ? "" : link("retry", "Try again")}${link("report", "Report a problem")}${link("copy", "Copy details")}${link("logs", "Show logs")}${link("quit", "Quit")}</div>
 <pre>${escapeHtml(detail)}</pre>
-<p class="muted">Caveman Code ${escapeHtml(input.appVersion)}. Logs: ${escapeHtml(input.logDir)}</p>
+<p class="muted">Caveman Code Linux ${escapeHtml(input.appVersion)}. Logs: ${escapeHtml(input.logDir)}</p>
 </body></html>`;
 };
 
@@ -280,7 +283,7 @@ export class StartupRecovery {
       minWidth: 420,
       minHeight: 320,
       show: false,
-      title: "Caveman Code can't start",
+      title: "Caveman Code Linux can't start",
       autoHideMenuBar: true,
       backgroundColor: nativeTheme.shouldUseDarkColors ? "#09090a" : "#f5f5f5",
       webPreferences: {
@@ -374,7 +377,7 @@ export class StartupRecovery {
         return;
       case "copy":
         clipboard.writeText(
-          `Caveman Code ${this.options.appVersion} (${this.options.platform} ${this.options.arch}) could not start its runtime: ${failure.kind}.\n\n${failure.detail ?? "It wrote no error."}`,
+          `Caveman Code Linux ${this.options.appVersion} (${this.options.platform} ${this.options.arch}) could not start its runtime: ${failure.kind}.\n\n${failure.detail ?? "It wrote no error."}`,
         );
         return;
       case "logs":

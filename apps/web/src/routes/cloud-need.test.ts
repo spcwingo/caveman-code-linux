@@ -112,7 +112,7 @@ test("a sign-in that ended asks to reconnect; plans the admin turned off, with n
   const off = agent("claude-agent", "Claude Agent", { everywhere: "off", accounts: accounts(own) });
   expect(cloudStartNeed(off, NOW)).toEqual({
     kind: "admin_off",
-    line: "Your admin turned Claude plans off. Add an Anthropic key, or run this chat on your Mac.",
+    line: "Your admin turned Claude plans off. Add an Anthropic key, or run this chat on your computer.",
   });
   // With a key that works everywhere, the admin's switch needs nothing of the person.
   expect(

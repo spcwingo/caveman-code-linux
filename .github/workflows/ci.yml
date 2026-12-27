@@ -281,6 +281,12 @@ jobs:
         working-directory: packages/runtime
         run: pnpm exec vitest run src/cli/code.test.ts src/cli/server.desktop.test.ts scripts/npm-launcher.test.ts src/stateDirAcl.test.ts
 
+  linux-desktop:
+    uses: ./.github/workflows/desktop-linux.yml
+    with:
+      sha: ${{ github.sha }}
+      version: "0.0.0"
+
   # GitHub-hosted macOS draws on the Actions budget, which stopped this job before its first step on every run from
   # 18 Nov ("an Actions budget is preventing further use"), turning main red with no failure in the code. So it runs
   # on main pushes and by hand, outside `Check`: a macOS-only break shows on main within the hour, and in
@@ -372,7 +378,7 @@ jobs:
   check:
     name: Check
     if: ${{ always() }}
-    needs: [changes, lint, typecheck, build, test, test-web, runtime, chaos-latency, ademark-tokens, web-browser, windows]
+    needs: [changes, lint, typecheck, build, test, test-web, runtime, chaos-latency, ademark-tokens, web-browser, windows, linux-desktop]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

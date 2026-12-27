@@ -66,12 +66,14 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const node = (args: string[]) => {
     const env: NodeJS.ProcessEnv = {
       ...process.env,
+      XDG_CACHE_HOME: temp,
       TMPDIR: temp,
       TMP: temp,
       TEMP: temp,
       NODE_DEBUG_NATIVE: "COMPILE_CACHE",
     };
     delete env.NODE_OPTIONS;
+    delete env.APPIMAGE;
     return spawnSync(process.execPath, args, { env, encoding: "utf8", timeout: 60_000 });
   };
   const preload = `--import=${pathToFileURL(join(rt, "serverCompileCache.mjs")).href}`;

@@ -102,7 +102,7 @@ export interface ChatPlaces {
 
 export const CLOUD_OFF_LINE = "Cloud is off. Ask your admin.";
 export const MAC_HERE_LINE =
-  "To use your Mac here, turn on Settings > Remote control in Caveman Code on it.";
+  "To use your computer here, turn on Settings > Remote control in Caveman Code on it.";
 
 /**
  * Where a new chat can run from this window: `cloud` is Cloud's own word on whether it runs computers for this
@@ -132,11 +132,16 @@ export function chatPlaces(list: Runtimes | null, cloud: boolean | null): ChatPl
 
 // ------------------------------------------------------------------ the person's Mac, from this browser
 
-/** Where Caveman Code for Mac is downloaded. */
+/** Linux has build instructions until a public download is available. */
 export const DOWNLOAD_URL = "https://caveman.so/download";
+export const LINUX_SETUP_URL = "https://github.com/caveman-ai/caveman-code#linux";
+const DESKTOP_SETUP = {
+  mac: { name: "Mac", action: { label: "Download for Mac", url: DOWNLOAD_URL } },
+  linux: { name: "Linux", action: { label: "Linux setup", url: LINUX_SETUP_URL } },
+} as const;
+export type DesktopPlatform = keyof typeof DESKTOP_SETUP | null;
 
-/** What a browser on a computer that cannot run the desktop app is told, plainly. */
-export const MAC_ONLY_LINE = "The desktop app is Mac only today. The web app works now.";
+export const WEB_ONLY_LINE = "Use the web app here, or connect a computer running Caveman Code.";
 
 interface HostNavigator {
   readonly userAgentData?: { readonly platform?: string } | undefined;
@@ -145,21 +150,17 @@ interface HostNavigator {
   readonly maxTouchPoints?: number;
 }
 
-/**
- * Whether this browser is on a Mac, the one computer the desktop app (the DMG) runs on today (caveman.so/download:
- * Windows is built, and not released yet). An iPhone and an iPad type with the Command key, so the shortcuts count them
- * as a Mac (lib/platform.ts osOf); neither runs a Mac app, and an iPad that calls itself MacIntel is told by its touch screen.
- */
-export function canGetMacApp(nav: HostNavigator | undefined): boolean {
-  if (!nav || osOf(nav) !== "mac") return false;
-  const platform = nav.platform ?? "";
-  if (/iPhone|iPad/.test(platform) || /iPhone|iPad/.test(nav.userAgent ?? "")) return false;
-  return !(platform === "MacIntel" && (nav.maxTouchPoints ?? 0) > 1);
+/** Only offer a setup path this device can use. An iPad can identify itself as MacIntel. */
+export function desktopPlatform(nav: HostNavigator | undefined): DesktopPlatform {
+  if (!nav) return null;
+  const os = osOf(nav);
+  if (os === "linux") return "linux";
+  if (os !== "mac" || /iPhone|iPad/.test(nav.platform ?? "") || /iPhone|iPad/.test(nav.userAgent ?? "")) return null;
+  return nav.platform === "MacIntel" && (nav.maxTouchPoints ?? 0) > 1 ? null : "mac";
 }
 
-/** Whether the browser this page runs in can get the desktop app; read when asked, so a test can stand in another computer. */
-export const canGetMacHere = (): boolean =>
-  canGetMacApp(typeof navigator === "undefined" ? undefined : (navigator as HostNavigator));
+export const desktopHere = (): DesktopPlatform =>
+  desktopPlatform(typeof navigator === "undefined" ? undefined : (navigator as HostNavigator));
 
 /** The free way: run Caveman Code on the person's own computer, on their own subscriptions and keys (no plan, no Cloud). */
 export const FREE_WAY_TITLE = "Run it free on your computer";
@@ -167,18 +168,18 @@ export const FREE_WAY_TITLE = "Run it free on your computer";
  * Caveman Code runs on the person's own subscriptions and keys with no plan (caveman.so/download says "Free on your own
  * subscriptions and keys"; D1, 21 Nov). Where the download is for another OS the row says so and offers nothing to press.
  */
-export function freeWay(canMac: boolean = canGetMacHere()): {
+export function freeWay(platform: DesktopPlatform = desktopHere()): {
   readonly title: typeof FREE_WAY_TITLE;
   readonly line: string;
   readonly action: { readonly label: string; readonly url: string } | null;
 } {
-  return canMac
+  return platform
     ? {
         title: FREE_WAY_TITLE,
         line: "Caveman Code runs on your own subscriptions and keys. No plan needed.",
-        action: { label: "Download for Mac", url: DOWNLOAD_URL },
+        action: DESKTOP_SETUP[platform].action,
       }
-    : { title: FREE_WAY_TITLE, line: MAC_ONLY_LINE, action: null };
+    : { title: FREE_WAY_TITLE, line: WEB_ONLY_LINE, action: null };
 }
 
 /** What a Mac last said about this browser (state/device-approval.ts deviceStatusOf), as far as this file reads it. */
@@ -252,7 +253,7 @@ export interface MacNext {
   readonly title: string;
   readonly line: string;
   readonly action:
-    | { readonly kind: "download"; readonly label: string }
+    | { readonly kind: "download"; readonly label: string; readonly url: string }
     | {
         readonly kind: "connect";
         readonly label: string;
@@ -261,20 +262,18 @@ export interface MacNext {
     | null;
 }
 
-/**
- * Null once the Mac let this browser in: nothing is left to do. `canMac`: this browser is on a Mac; on any other
- * computer there is no download to offer, and the step says so and that the web app works now.
- */
-export function macNext(mac: MacHere, canMac: boolean = canGetMacHere()): MacNext | null {
+/** Null once the desktop app has let this browser in. */
+export function macNext(mac: MacHere, platform: DesktopPlatform = desktopHere()): MacNext | null {
   switch (mac.kind) {
-    case "none":
-      return canMac
-        ? {
-            title: "Get Caveman Code for Mac",
-            line: "Get Caveman Code for Mac, then sign in with this account and turn on sync.",
-            action: { kind: "download", label: "Download for Mac" },
-          }
-        : { title: "The desktop app is Mac only today", line: MAC_ONLY_LINE, action: null };
+    case "none": {
+      if (!platform) return { title: "Connect a computer", line: WEB_ONLY_LINE, action: null };
+      const { name, action } = DESKTOP_SETUP[platform];
+      return {
+        title: `Get Caveman Code for ${name}`,
+        line: `Get Caveman Code for ${name}, then sign in with this account and turn on sync.`,
+        action: { kind: "download", ...action },
+      };
+    }
     case "asleep":
       return {
         title: `Open Caveman Code on ${mac.name}`,
@@ -313,7 +312,7 @@ export function macSteps(
   const has = mac.kind !== "none";
   const on = has && mac.kind !== "asleep";
   return [
-    { id: "get", label: "Get Caveman Code for Mac", done: has },
+    { id: "get", label: has ? "Get Caveman Code" : macNext(mac)!.title, done: has },
     {
       id: "open",
       label: mac.kind === "asleep" ? `Open it on ${mac.name}` : "Open it and turn on sync",
@@ -326,9 +325,7 @@ export function macSteps(
 export type WebStepId = "plan" | "chat";
 
 /**
- * The Getting started steps of a browser window with no computer behind it, for someone who has no Mac to connect:
- * on a computer that is not a Mac, with no Mac of theirs signed in, the Mac steps (open it, allow this browser) point
- * at something they may not have, and the page says the desktop app is Mac only today. What is left is what this
+ * The Getting started steps when this device can't run the desktop app and no computer is signed in. What is left is what this
  * window does itself: a plan, which Cloud chats need (the offer the first visit's card makes, `free`: Cloud says the
  * account holds none), and a first chat in Cloud (New chat). With Cloud off nothing here can be done, so nothing is
  * offered. Null: the Mac steps apply (this browser is on a Mac, or a Mac of theirs is signed in, so naming it is true).
@@ -338,13 +335,13 @@ export function webSteps(
   win: WebWindow,
   cloud: ChatPlaces["cloud"],
   free: boolean | null,
-  canMac: boolean = canGetMacHere(),
+  canGetDesktop: boolean = desktopHere() !== null,
 ): ReadonlyArray<{
   readonly id: WebStepId;
   readonly label: string;
   readonly done: boolean;
 }> | null {
-  if (canMac || mac.kind !== "none") return null;
+  if (canGetDesktop || mac.kind !== "none") return null;
   if (win.kind !== "app" || cloud === "off") return [];
   return [
     ...(free === true ? [{ id: "plan" as const, label: "Choose a plan", done: false }] : []),
@@ -394,7 +391,7 @@ export function webWindow(
 // ------------------------------------------------------------------ a first visit
 
 /** The quiet line for someone signed in on the web whose Mac does not show here yet. */
-export const SYNC_LINE = "Turn on sync on your Mac to see your chats here";
+export const SYNC_LINE = "Turn on sync in the desktop app to see your chats here";
 
 /** One way to start, on the first visit's card. `unlock` opens the plans (components/UnlockPlans.tsx). */
 export interface StartRow {
@@ -402,7 +399,7 @@ export interface StartRow {
   readonly title: string;
   readonly line: string;
   readonly action:
-    | { readonly kind: "download"; readonly label: string }
+    | { readonly kind: "download"; readonly label: string; readonly url: string }
     | { readonly kind: "unlock"; readonly label: string }
     | null;
 }
@@ -423,11 +420,11 @@ export interface StartCard {
 export function startCard(
   win: WebWindow,
   mac: MacHere,
-  { free, canMac = canGetMacHere() }: { readonly free: boolean | null; readonly canMac?: boolean },
+  { free, platform = desktopHere() }: { readonly free: boolean | null; readonly platform?: DesktopPlatform },
 ): StartCard | null {
   if (win.kind !== "app" || !win.nothingYet) return null;
   if (mac.kind !== "none" && mac.kind !== "asleep") return null;
-  const way = freeWay(canMac);
+  const way = freeWay(platform);
   const first: StartRow =
     mac.kind === "asleep"
       ? {
@@ -440,7 +437,7 @@ export function startCard(
           id: "free",
           title: way.title,
           line: way.line,
-          action: way.action ? { kind: "download", label: way.action.label } : null,
+          action: way.action ? { kind: "download", ...way.action } : null,
         };
   const cloud: StartRow = {
     id: "cloud",

@@ -1,9 +1,9 @@
 import { execFile, execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, copyFileSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { addToUserPath, cliStatus, installOnPath, launcherPath, MARKER, registryUserPath, renderLauncher, userPathStatus, writeLauncher, type UserPath } from "../src/cli.ts";
+import { addToUserPath, cliStatus, installOnPath, launcherPath, MARKER, PATH_LINK, registryUserPath, removeFromPath, renderLauncher, userPathStatus, writeLauncher, type UserPath } from "../src/cli.ts";
 
 // The administrator prompt (osascript) is recorded, never run; anything else (Windows' PowerShell) runs.
 vi.mock("node:child_process", async (actual) => {
@@ -107,8 +107,7 @@ describe("caveman-code launcher", () => {
     expect(readFileSync(foreign, "utf8")).not.toContain(MARKER);
   });
 
-  // macOS only: /usr/local/bin and osascript; a Windows user's PATH needs no administrator.
-  it.skipIf(WINDOWS)("asks for an administrator when an older link of ours sits in a directory it cannot write", async () => {
+  it.skipIf(WINDOWS)("asks for an administrator only on macOS when a directory isn't writable", async () => {
     if (process.getuid?.() === 0) return; // root writes anywhere
     const root = temp();
     const older = writeLauncher(join(root, "old-home"), fakeRuntime(join(root, "old")), () => undefined)!;
@@ -119,11 +118,59 @@ describe("caveman-code launcher", () => {
     symlinkSync(older, link);
     chmodSync(bin, 0o555);
     try {
-      const status = await installOnPath(launcher, link);
+      vi.mocked(execFile).mockClear();
+      expect((await installOnPath(launcher, link, "linux")).error).toMatch(/EACCES|EPERM/);
+      expect(execFile).not.toHaveBeenCalled();
+      const status = await installOnPath(launcher, link, "darwin");
       expect(status.error).toBeUndefined();
       expect(vi.mocked(execFile)).toHaveBeenCalledWith("/usr/bin/osascript", expect.arrayContaining([launcher, bin, link]), expect.anything(), expect.any(Function));
     } finally {
       chmodSync(bin, 0o755);
+    }
+  });
+});
+
+describe.skipIf(process.platform !== "linux")("Linux desktop command", () => {
+  it("installs a user-local link, reports a missing PATH entry, and only removes its own link", async () => {
+    expect(PATH_LINK).toBe(join(homedir(), ".local", "bin", "caveman-code"));
+    const root = temp();
+    const launcher = writeLauncher(join(root, "home"), fakeRuntime(root), () => undefined)!;
+    const dir = join(root, ".local", "bin");
+    const link = join(dir, "caveman-code");
+    try {
+      vi.stubEnv("PATH", "/usr/bin");
+      expect(await installOnPath(launcher, link)).toMatchObject({ onPath: true, pathMissing: true });
+      vi.stubEnv("PATH", `/usr/bin:${dir}/`);
+      expect(cliStatus(launcher, link).pathMissing).toBeFalsy();
+      expect(JSON.parse(runLauncher(link, ["help"]))).toEqual(["code", "help"]);
+      expect(removeFromPath(launcher, link).onPath).toBe(false);
+      expect(readFileSync(launcher, "utf8")).toContain(MARKER);
+      symlinkSync("/bin/true", link);
+      expect(removeFromPath(launcher, link)).toMatchObject({ onPath: false, conflict: true });
+      expect(readlinkSync(link)).toBe("/bin/true");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("reopens the AppImage after unmount and ignores another app's environment", () => {
+    const root = temp();
+    const image = join(root, "user's Caveman Code.AppImage");
+    const mount = join(root, "temporary mount");
+    const runtime = join(mount, "resources", "runtime");
+    writeFileSync(image, '#!/bin/sh\nprintf "%s\\n" "$@"\n', { mode: 0o755 });
+    try {
+      vi.stubEnv("APPDIR", mount);
+      vi.stubEnv("APPIMAGE", image);
+      const launcher = writeLauncher(join(root, "home"), runtime, () => undefined)!;
+      expect(readFileSync(launcher, "utf8")).not.toContain(mount);
+      expect(runLauncher(launcher, ["attach", "s 1", "$HOME"])).toBe("--caveman-cli\nattach\ns 1\n$HOME\n");
+      expect(renderLauncher(join(root, "other", "runtime"))).not.toContain("--caveman-cli");
+      unlinkSync(image);
+      expect(() => runLauncher(launcher, [])).toThrow(/moved or been removed/);
+      expect(renderLauncher(runtime)).not.toContain("--caveman-cli");
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 });

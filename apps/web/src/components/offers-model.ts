@@ -58,7 +58,7 @@ export function pickOffer(input: {
   const cheapest = sell && account?.offer ? planColumns(account.offer)[0] : undefined;
   if (sell && input.lidPaused > 0 && !quiet("lid")) {
     const n = input.lidPaused;
-    return { id: "lid", title: `${n} chat${n === 1 ? "" : "s"} paused while your Mac slept`, body: "With a plan, they move to a Cloud computer and keep going with the lid shut.", action: "unlock" };
+    return { id: "lid", title: `${n} chat${n === 1 ? "" : "s"} paused while your computer slept`, body: "With a plan, they move to a Cloud computer and keep going with the lid shut.", action: "unlock" };
   }
   const full = sell ? fullWindow(input.engines, now) : null;
   if (full && !quiet("window")) {

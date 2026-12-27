@@ -8,7 +8,7 @@ export const RECOVERY_MAX = 3;
 export const RECOVERY_WINDOW_MS = 5 * 60_000;
 export const RECOVERY_DELAY_MS = 500;
 
-/** Electron's RenderProcessGoneDetails reasons a reload can fix (killed: by macOS or Activity Monitor); clean-exit was meant. */
+/** Electron's RenderProcessGoneDetails reasons a reload can fix (killed: by Linux or Activity Monitor); clean-exit was meant. */
 const RECOVERABLE = new Set(["crashed", "oom", "killed", "abnormal-exit", "launch-failed", "integrity-failure"]);
 
 /** Remembers recent recoveries; `next` says whether this one reloads. */

@@ -16,6 +16,7 @@
 // Then electron-builder signs every .exe, .dll and .node with Authenticode, the runtime's included, and
 // --release refuses to build without them and checks Windows accepts every signature.
 //
+// Linux (x64 and arm64, glibc): a portable AppImage, a Debian package and a generic update feed.
 // Secrets never live in this repo. CAVEMAN_APP_VERSION sets the version (the release tag's). Nothing is
 // published from here: the feed in app-update.yml (https://download.caveman.so/code/mac, /code/win) is filled
 // by .github/workflows/desktop-release.yml and desktop-publish.yml.
@@ -23,7 +24,7 @@
 //                                       ad-hoc signed on a Mac without an identity: no update feed, and it
 //                                       opens on another Mac only once its quarantine is lifted (it says how)
 //   node scripts/package.mjs --dir      the app only
-//   node scripts/package.mjs --release  signed (and notarized), or it fails
+//   node scripts/package.mjs --release  production build, requiring platform signing on macOS and Windows
 //   node scripts/package.mjs --local    the app only, with no update feed: a build from source for this
 //                                       computer (scripts/install-app.sh), which the updater would otherwise
 //                                       replace with the last published release
@@ -42,6 +43,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, sep } from "node:path";
@@ -50,6 +52,8 @@ import { Arch, build, Platform } from "electron-builder";
 import { binaryFile, installCavemanBinaries } from "../../../packages/runtime/scripts/cavemanBinaries.ts";
 import { installAgentDesktop } from "../../../packages/runtime/scripts/agentDesktopBinary.ts";
 import { hostCommand } from "../../../packages/runtime/scripts/hostCommand.ts";
+
+import { linuxExecutable, packagedPaths } from "./packaged-paths.mjs";
 
 const desktopDir = fileURLToPath(new URL("..", import.meta.url));
 // pnpm is pnpm.cmd on Windows, which runs only through cmd.exe (hostCommand.ts).
@@ -60,7 +64,11 @@ const run = (command, args) => {
 };
 
 const win = process.platform === "win32";
-if (!win && process.platform !== "darwin") throw new Error(`package.mjs builds the macOS and Windows apps; this is ${process.platform}`);
+const mac = process.platform === "darwin";
+const linux = process.platform === "linux";
+const paths = packagedPaths();
+if (linux && (!["x64", "arm64"].includes(process.arch) || !process.report.getReport().header.glibcVersionRuntime))
+  throw new Error("Linux desktop builds require an x64 or arm64 glibc host");
 
 // Node for the runtime: Electron 44's own Node version, from nodejs.org,
 // checked against nodejs.org/dist/v24.21.0/SHASUMS256.txt.
@@ -68,6 +76,8 @@ const NODE_VERSION = "24.21.0";
 const NODE = {
   "darwin-arm64": { name: `node-v${NODE_VERSION}-darwin-arm64`, ext: "tar.gz", sha256: "bed7eea5325e1108f32ce5228ddd6a5f0f08a499ee42aa7442aea583702f6057" },
   "darwin-x64": { name: `node-v${NODE_VERSION}-darwin-x64`, ext: "tar.gz", sha256: "1462cb3b3046b815cf8ea436d3da450ec1a9f11dac7e5a46b0ada5305d7e8097" },
+  "linux-arm64": { name: `node-v${NODE_VERSION}-linux-arm64`, ext: "tar.gz", sha256: "724282c3b43aec998aa9527380465b45d229e021b58035f5f4f63095eabfe5d5" },
+  "linux-x64": { name: `node-v${NODE_VERSION}-linux-x64`, ext: "tar.gz", sha256: "6e1db87ef58b8819e5d5402eff1536491b18edd8eb7bee5ef7897876e88dc5ff" },
   "win32-x64": { name: `node-v${NODE_VERSION}-win-x64`, ext: "zip", sha256: "158f7685b44de51f6c0df1d153526cbcd3e1bc739a8dfc607721cef75de9e541" },
 };
 
@@ -102,10 +112,17 @@ async function installNode(arch, runtimeDir, licenseFile) {
 }
 
 /** The build host's natives the runtime bundle must carry for `arch` (it stages the host's only). */
-const hostNatives = (arch) =>
-  win
-    ? [`@ff-labs/fff-bin-win32-${arch}`, `@yuuang/ffi-rs-win32-${arch}-msvc`, `@napi-rs/keyring-win32-${arch}-msvc`, `onnxruntime-node/bin/napi-v6/win32/${arch}`, `@node-datachannel/win32-${arch}-msvc`]
-    : [`@ff-labs/fff-bin-darwin-${arch}`, `@yuuang/ffi-rs-darwin-${arch}`, `@napi-rs/keyring-darwin-${arch}`, `onnxruntime-node/bin/napi-v6/darwin/${arch}`, `@node-datachannel/darwin-${arch}`];
+const hostNatives = (arch) => {
+  const host = `${process.platform}-${arch}`;
+  const native = host + (win ? "-msvc" : linux ? "-gnu" : "");
+  return [
+    `@ff-labs/fff-bin-${linux ? native : host}`,
+    `@yuuang/ffi-rs-${native}`,
+    `@napi-rs/keyring-${native}`,
+    `onnxruntime-node/bin/napi-v6/${process.platform}/${arch}`,
+    `@node-datachannel/${native}`,
+  ];
+};
 
 /**
  * Copies the compile-cache preload beside the runtime and runs it with the bundled Node to prepare the start's
@@ -124,6 +141,9 @@ function prepareCompileCache(arch, runtimeDir) {
   console.log(result.stdout.trim());
 }
 
+// Electron installs its binary and license files lazily on the first require.
+// A clean packaging checkout may never have started the dev app.
+createRequire(import.meta.url)("electron");
 run(process.execPath, ["scripts/build.mjs"]);
 // With SENTRY_AUTH_TOKEN (the release workflows') the web client's source maps are made too, for uploadSymbols below.
 const symbols = Boolean(process.env.SENTRY_AUTH_TOKEN);
@@ -141,13 +161,13 @@ const AZURE = [
   "AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME",
   "AZURE_TRUSTED_SIGNING_PUBLISHER_NAME",
 ];
-const sign = win ? AZURE.every((name) => env[name]) : Boolean(env.CSC_LINK || env.CSC_NAME);
+const sign = win ? AZURE.every((name) => env[name]) : mac && Boolean(env.CSC_LINK || env.CSC_NAME);
 const notary = Boolean((env.APPLE_API_KEY && env.APPLE_API_KEY_ID && env.APPLE_API_ISSUER) || env.APPLE_KEYCHAIN_PROFILE || (env.APPLE_ID && env.APPLE_APP_SPECIFIC_PASSWORD && env.APPLE_TEAM_ID));
 const release = process.argv.includes("--release");
 if (release && win && !sign) {
   throw new Error(`--release needs Azure Artifact Signing; unset: ${AZURE.filter((name) => !env[name]).join(", ")}`);
 }
-if (release && !win && !(sign && notary)) {
+if (release && mac && !(sign && notary)) {
   throw new Error(`--release needs a Developer ID identity (CSC_LINK or CSC_NAME) and notarytool credentials; found identity=${sign} notary=${notary}`);
 }
 const version = env.CAVEMAN_APP_VERSION?.replace(/^v/, "");
@@ -158,7 +178,7 @@ const local = process.argv.includes("--local");
 if (local && release) throw new Error("--local and --release do not go together");
 const dir = local || process.argv.includes("--dir");
 /** A Mac build with no Developer ID: it runs here, and on another Mac only once its quarantine is lifted. */
-const adHocMac = !win && !sign;
+const adHocMac = mac && !sign;
 
 /** Every file under `root` electron-builder would Authenticode-sign: executables and the signExts. */
 const signable = (root) =>
@@ -369,19 +389,21 @@ function uploadSymbols() {
 if (symbols) uploadSymbols();
 else if (release && process.env.CAVEMAN_CRASH_DSN) console.warn("Crash reports are on in this build, but without SENTRY_AUTH_TOKEN their stacks stay minified in Sentry.");
 
+const platform = win ? Platform.WINDOWS : linux ? Platform.LINUX : Platform.MAC;
+const targets = win ? ["nsis"] : linux ? ["AppImage", "deb"] : ["dmg", "zip"];
 const artifacts = await build({
   projectDir: desktopDir,
-  targets: win ? Platform.WINDOWS.createTarget(dir ? ["dir"] : ["nsis"]) : Platform.MAC.createTarget(dir ? ["dir"] : ["dmg", "zip"]),
+  targets: platform.createTarget(dir ? ["dir"] : targets),
   // Never from here, and never implicitly because CI is set.
   publish: "never",
   config: {
     // Windows installs into %LOCALAPPDATA%\Programs\<name>: a plain name, not the workspace's @caveman-app/desktop.
-    ...(version || win ? { extraMetadata: { ...(version ? { version } : {}), ...(win ? { name: "caveman-code" } : {}) } } : {}),
+    extraMetadata: { ...(version ? { version } : {}), ...(!mac ? { name: "caveman-code" } : {}) },
     // Written into app-update.yml for src/updates/DesktopUpdates.ts: public files, read with no login, the Stable
     // feed in every build (Nightly is derived from it). None in a --local build, so its updater stays off, nor in an
     // ad-hoc signed Mac build: Squirrel.Mac installs only an update signed as the running app is, so one would
     // download the release every 6 h and fail each time.
-    publish: local || adHocMac ? null : { provider: "generic", url: `https://download.caveman.so/code/${win ? "win" : "mac"}` },
+    publish: local || adHocMac ? null : { provider: "github", owner: "spcwingo", repo: "caveman-code-linux" },
     // Each channel has its own feed with its own latest-mac.yml / latest.yml (src/updates/updateChannels.ts): a
     // nightly such as 0.4.3-nightly.20261109.12 must not write nightly-mac.yml, which nothing reads.
     detectUpdateChannel: false,
@@ -396,7 +418,9 @@ const artifacts = await build({
     directories: { output: "release", buildResources: "resources" },
     // Every bundle scripts/build.mjs writes (main and each preload): a preload left out leaves its window dead.
     files: ["package.json", "dist-electron/*.cjs"],
+    ...(linux ? { toolsets: { appimage: "1.0.3" }, extraFiles: [{ from: "resources/AppRun", to: "AppRun" }] } : {}),
     extraResources: [
+      ...(linux ? [{ from: "resources/icon.png", to: "icon.png" }] : []),
       // Apache-2.0, MIT, and Chromium notices travel with every copy, binary ones too.
       { from: "../../LICENSE", to: "LICENSE" },
       { from: "../../NOTICE", to: "NOTICE" },
@@ -412,9 +436,9 @@ const artifacts = await build({
       const dist = join(desktopDir, "../../packages/runtime/dist");
       // The bundle stages the build host's natives only, and the web client.
       for (const pkg of ["client/index.html", ...hostNatives(arch).map((native) => `node_modules/${native}`)]) {
-        if (!existsSync(join(dist, pkg))) throw new Error(`packages/runtime/dist has no ${pkg}: build the runtime (on ${win ? "Windows" : "a Mac"}, ${arch})`);
+        if (!existsSync(join(dist, pkg))) throw new Error(`packages/runtime/dist has no ${pkg}: build the runtime (on ${process.platform}, ${arch})`);
       }
-      const resources = win ? join(appOutDir, "resources") : join(appOutDir, `${packager.appInfo.productFilename}.app/Contents/Resources`);
+      const resources = !mac ? join(appOutDir, "resources") : join(appOutDir, `${packager.appInfo.productFilename}.app/Contents/Resources`);
       // As T3's MAC_FILE_EXCLUSIONS: no source maps or debug symbols, no other platform's natives (node-pty's
       // win32 prebuild carries its own conpty.dll and OpenConsole.exe; third_party is its build input).
       const foreign = new RegExp(`^node_modules/node-pty/(third_party|prebuilds/(?!${process.platform}-${arch}(/|$)))`);
@@ -427,15 +451,15 @@ const artifacts = await build({
       await installCavemanBinaries({ platform: process.platform, arch, dest: join(resources, "runtime"), cacheDir: join(desktopDir, ".cache") });
       // Computer use on a Mac: Vercel's agent-desktop and its helper (src/session-protocol/macDesktop). A Developer ID
       // build re-signs them with the app, so macOS grants them what it grants Caveman Code.
-      if (!win) await installAgentDesktop({ arch, dest: join(resources, "runtime"), cacheDir: join(desktopDir, ".cache") });
-      if (!win) {
+      if (mac || linux) await installAgentDesktop({ platform: process.platform, arch, dest: join(resources, "runtime"), cacheDir: join(desktopDir, ".cache") });
+      if (mac) {
         const needs = readdirSync(join(resources, "runtime"), { recursive: true, withFileTypes: true })
           .filter((entry) => entry.isFile())
           .flatMap((entry) => machoMinimums(join(entry.parentPath, entry.name)).map((minos) => ({ file: join(entry.parentPath, entry.name), minos })))
           .filter(({ file, minos }) => versionNumber(minos) > versionNumber(MAC_MINIMUM) && !MAC_OPTIONAL.some((dir) => relative(join(resources, "runtime"), file).split(sep).join("/").startsWith(dir)));
         if (needs.length > 0) throw new Error(`the app says it runs on macOS ${MAC_MINIMUM}, but ${needs.map(({ file, minos }) => `${relative(resources, file)} needs ${minos}`).join(", ")}: raise MAC_MINIMUM`);
       }
-      // The runtime's start as V8 bytecode, made by the bundled Node (src/serverCompileCache.ts): macOS only.
+      // The runtime's start as V8 bytecode, made by the bundled Node (src/serverCompileCache.ts): macOS and Linux.
       prepareCompileCache(arch, join(resources, "runtime"));
       // src/main.ts honours CAVEMAN_UPDATE_FEED_URL and CAVEMAN_TELEMETRY_URL only in builds that carry this.
       if (!release) writeFileSync(join(resources, "test-build"), "Built without --release: takes the test overrides.\n");
@@ -454,13 +478,23 @@ const artifacts = await build({
       runAsNode: false,
       enableNodeOptionsEnvironmentVariable: false,
       enableNodeCliInspectArguments: false,
-      enableEmbeddedAsarIntegrityValidation: true,
+      enableEmbeddedAsarIntegrityValidation: !linux, // Electron can embed the ASAR hash on macOS and Windows.
       onlyLoadAppFromAsar: true,
       grantFileProtocolExtraPrivileges: false, // pages load from caveman-code://, never file://
       // Flipping fuses breaks the ad-hoc signature; arm64 kills such a binary.
       // A signed build is re-signed by electron-builder instead.
-      resetAdHocDarwinSignature: !win && !sign,
+      resetAdHocDarwinSignature: adHocMac,
     },
+    linux: {
+      executableName: linuxExecutable,
+      syncDesktopName: true,
+      category: "Development",
+      icon: "resources/icon.png",
+      maintainer: "Caveman",
+      // Use one spelling across the update feed, AppImages and debs.
+      artifactName: `Caveman-Code-\${version}-${process.arch}.\${ext}`,
+    },
+    deb: { packageName: "caveman-code", recommends: ["git", "bubblewrap", "at-spi2-core"] },
     mac: {
       category: "public.app-category.developer-tools",
       minimumSystemVersion: MAC_MINIMUM,
@@ -537,7 +571,7 @@ const artifacts = await build({
     },
   },
 });
-console.log(`signed: ${win ? (sign ? "Azure Artifact Signing" : "no (unsigned)") : sign ? "identity" : "ad-hoc"}`);
+console.log(`signed: ${linux ? "no (Linux)" : win ? (sign ? "Azure Artifact Signing" : "no (unsigned)") : sign ? "identity" : "ad-hoc"}`);
 const dmgs = artifacts.filter((file) => file.endsWith(".dmg"));
 for (const artifact of artifacts) console.log(artifact);
 // An ad-hoc .dmg opens on this Mac, but on another one macOS says the app "is damaged and can't be opened" (Apple
@@ -558,14 +592,12 @@ if (adHocDmgs.length > 0)
   );
 
 // Read the fuses back from the built binary: runAsNode must be off.
-// electron-builder writes x64 builds to release/mac (release/win-unpacked), arm64 ones to release/mac-arm64.
-const appDir = join(desktopDir, "release", win ? (process.arch === "x64" ? "win-unpacked" : `win-${process.arch}-unpacked`) : process.arch === "x64" ? "mac" : `mac-${process.arch}`);
-const appPath = join(appDir, win ? "Caveman Code.exe" : "Caveman Code.app");
+const appPath = join(desktopDir, paths.app);
 const fuses = spawnSync(process.execPath, [join(desktopDir, "node_modules/@electron/fuses/dist/bin.js"), "read", "--app", appPath], { encoding: "utf8" });
 console.log(fuses.stdout.trim());
 if (!/RunAsNode is Disabled/.test(fuses.stdout)) throw new Error(`runAsNode fuse is not off: ${fuses.stderr}`);
-const runtimeDir = win ? join(appDir, "resources/runtime") : join(appPath, "Contents/Resources/runtime");
-if (!win) {
+const runtimeDir = join(desktopDir, paths.resources, "runtime");
+if (mac) {
   run("codesign", ["--verify", "--deep", "--strict", "--verbose=2", appPath]);
   if (release) {
     // Gatekeeper's own verdict: a notarized Developer ID app, with the ticket stapled, so it opens offline too. It

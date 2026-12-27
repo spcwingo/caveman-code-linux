@@ -1,5 +1,5 @@
 /**
- * The harness's ExecEnv over the runtime's ExecutionBackend (`@caveman-ai/agent/execution-backend`). On a Cloud
+ * The harness's ExecEnv over the runtime's ExecutionBackend (execution.ts). On a Cloud
  * computer the backend runs every command and file read or write in the tools container, so the harness's tools
  * (bash, read, edit, write, programs, spill files) never run beside the runtime's Cloud key.
  *
@@ -20,7 +20,7 @@ import type * as Harness from "@caveman-ai/harness";
 import type {
   ExecResult as BackendExecResult,
   ExecutionBackend,
-} from "@caveman-ai/agent/execution-backend";
+} from "./execution.ts";
 import * as PosixPath from "node:path/posix";
 
 /** What every harness env sets for commands (the harness's ENV_DEFAULTS: a pager would hang a headless run). */

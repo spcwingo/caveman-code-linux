@@ -5,7 +5,7 @@
 import type { ChiefItem, ChiefItemState, Params, Result } from "@caveman-app/session-protocol";
 import type { ChatStatus, SidebarRow, WorkspaceState, WorkspaceView } from "./model.ts";
 import type { ToolItem } from "./transcript-model.ts";
-import { IS_MAC } from "../lib/platform.ts";
+import { IS_MAC, OS, type Os } from "../lib/platform.ts";
 
 export type { ChiefItem };
 export type ChiefPickerOption = NonNullable<Result<"chief.get">["picker"]>[number];
@@ -470,9 +470,10 @@ export function acceleratorFrom(e: { readonly code: string; readonly metaKey: bo
 }
 
 /** "Control+Alt+Space" as a Mac shows it, ⌃⌥Space, or as Windows does, Ctrl+Alt+Space. */
-export function formatAccelerator(accelerator: string, mac: boolean = IS_MAC): string {
+export function formatAccelerator(accelerator: string, os: Os = OS): string {
+  const meta = os === "linux" ? "Super" : "Win";
   const MAC_MOD: Readonly<Record<string, string>> = { Control: "⌃", Ctrl: "⌃", Alt: "⌥", Option: "⌥", Shift: "⇧", Command: "⌘", Cmd: "⌘", CommandOrControl: "⌘", CmdOrCtrl: "⌘", Super: "⌘", Meta: "⌘" };
-  const MOD: Readonly<Record<string, string>> = { Control: "Ctrl", Ctrl: "Ctrl", Alt: "Alt", Option: "Alt", AltGr: "AltGr", Shift: "Shift", Command: "Win", Cmd: "Win", CommandOrControl: "Ctrl", CmdOrCtrl: "Ctrl", Super: "Win", Meta: "Win" };
+  const MOD: Readonly<Record<string, string>> = { Control: "Ctrl", Ctrl: "Ctrl", Alt: "Alt", Option: "Alt", AltGr: "AltGr", Shift: "Shift", Command: meta, Cmd: meta, CommandOrControl: "Ctrl", CmdOrCtrl: "Ctrl", Super: meta, Meta: meta };
   const parts = accelerator.split("+");
-  return mac ? parts.map((p) => MAC_MOD[p] ?? p).join("") : parts.map((p) => MOD[p] ?? p).join("+");
+  return os === "mac" ? parts.map((p) => MAC_MOD[p] ?? p).join("") : parts.map((p) => MOD[p] ?? p).join("+");
 }

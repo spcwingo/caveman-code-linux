@@ -30,7 +30,7 @@ export const SETTINGS_SECTIONS = [
         icon: "settings",
         description: "New chats, notifications, the inbox and this app",
         keywords:
-          "git snooze updates chat titles naming rename permissions command line co-author usage stats keep awake credits licenses open source attribution notices",
+          "git snooze updates chat titles naming rename permissions command line co-author usage stats keep awake credits licenses open source attribution notices tray notch",
       },
       {
         id: "appearance",
@@ -51,9 +51,9 @@ export const SETTINGS_SECTIONS = [
         id: "computer-use",
         label: "Computer use",
         icon: "computer-this-mac",
-        description: "Let agents use the apps on this Mac",
+        description: "Let agents use apps on this computer",
         keywords:
-          "desktop apps accessibility screen recording macos privacy allowed blocked agent-desktop take over pointer cursor background",
+          "desktop apps accessibility screen recording macos linux AT-SPI window capture privacy allowed blocked agent-desktop take over pointer cursor background",
       },
       {
         id: "reports",
@@ -140,7 +140,7 @@ export const SETTINGS_SECTIONS = [
         id: "caveman-mcp",
         label: "Caveman MCP",
         icon: "tool-mcp",
-        description: "Let other agents on this Mac run Caveman Code",
+        description: "Let other agents on this computer run Caveman Code",
         keywords:
           "outside agents mcp server install connect grok build claude code codex cursor vs code vscode opencode goose operate api external bot disconnect",
       },
@@ -187,7 +187,7 @@ export const SETTINGS_SECTIONS = [
         id: "computers",
         label: "Computers",
         icon: "computer-cloud",
-        description: "Your Macs and Cloud, and what happens when this Mac sleeps",
+        description: "Your computers and Cloud, and what happens when this computer sleeps",
         keywords: "cloud computer mac chats workspaces lid sleep asleep running delete",
         wide: true,
       },

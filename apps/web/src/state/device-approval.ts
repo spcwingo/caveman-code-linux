@@ -107,7 +107,7 @@ export function installDeviceHooks(options: { readonly kindOf: (runtimeId: strin
  */
 export function waitingCopy(status: DeviceStatusParams | undefined, deviceName: string): { readonly title: string; readonly detail: string } | null {
   if (!status || status.status === "approved") return null;
-  const mac = status.runtime_name || "your Mac";
+  const mac = status.runtime_name || "your computer";
   const what = deviceName.split(",")[0]?.trim() || "this device";
   const kind = /iPhone|Android phone/.test(what) ? "phone" : /iPad|tablet/.test(what) ? "tablet" : "browser";
   if (status.status === "pending")
@@ -158,28 +158,28 @@ export function joinMac(
       pairing: code,
       onStatus: (status) => {
         options.onStatus?.(status);
-        const mac = status.runtime_name || "That Mac";
+        const mac = status.runtime_name || "That computer";
         // Taken only on the Mac's sealed answer, proved under the code (deviceHandshake reports only that as "mac").
         if (status.role === "mac") finish();
         else if (status.status === "approved")
           answerTimer ??= setTimeout(
-            () => finish(new Error(`${mac} let this Mac in but never said it took it as one of your Macs: update Caveman Code there, then show a new code and join again.`)),
+            () => finish(new Error(`${mac} allowed access but never confirmed the pairing. Update Caveman Code there, then show a new code and join again.`)),
             options.answerMs ?? JOIN_ANSWER_MS,
           );
-        else if (status.status === "refused") finish(new Error(`${mac} did not take this Mac.`));
+        else if (status.status === "refused") finish(new Error(`${mac} declined the pairing.`));
       },
     });
     connection = open(async (link) => {
       try {
         const out = await handshake(link);
         // No challenge came: an older runtime, or not a Mac at all. Nothing was joined.
-        if (out === undefined) finish(new Error("That computer did not ask this Mac anything: open Caveman Code there, update it, and show a new code."));
+        if (out === undefined) finish(new Error("The other computer did not ask to pair. Open Caveman Code there, update it, and show a new code."));
         return out;
       } catch (error) {
         finish(error);
         throw error;
       }
     });
-    if (connection === null) finish(new Error("Caveman cannot reach that Mac from here: sign this Mac in to Caveman first (Settings, Remote control)."));
+    if (connection === null) finish(new Error("Caveman cannot reach that computer from here. Sign this computer in to Caveman first (Settings, Remote control)."));
   });
 }

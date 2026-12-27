@@ -44,6 +44,21 @@ it("opens the desktop app only when it would show this home, and knows the app i
   expect(codeHome({})).toBe(path.join(os.homedir(), ".caveman-code"));
 });
 
+it("opens its own Linux desktop in a graphical session and leaves headless and alternate homes alone", () => {
+  const dir = "/opt/Caveman Code";
+  const entry = `${dir}/resources/runtime/bin.mjs`;
+  const executable = `${dir}/caveman-code-desktop`;
+  const image = "/images/Caveman Code.AppImage";
+  expect(bundledIn(entry, {})).toBe(executable);
+  expect(bundledIn(entry, { APPDIR: "/another-app", APPIMAGE: image })).toBe(executable);
+  expect(bundledIn(entry, { APPDIR: dir, APPIMAGE: image })).toBe(image);
+  const facts: DesktopFacts = { platform: "linux", userHome: "/user", installed: [image], graphical: true };
+  const home = path.join(facts.userHome, ".caveman-code");
+  expect(desktopApp(home, facts)).toBe(image);
+  expect(desktopApp(home, { ...facts, graphical: false })).toBeUndefined();
+  expect(desktopApp("/other", facts)).toBeUndefined();
+});
+
 it("stops the runtime with Ctrl-C, SIGTERM and SIGHUP; on Windows with Ctrl-C, Ctrl-Break and the console closing", () => {
   for (const platform of ["darwin", "linux", "win32"] as const) {
     const on = new EventEmitter();

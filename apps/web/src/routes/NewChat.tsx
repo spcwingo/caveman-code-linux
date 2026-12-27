@@ -32,7 +32,7 @@ import { useCloudConnectionList } from "./settings/Connections.tsx";
 import { agentsFromCloud, connectLabel, planOf, type PlanEngine } from "./settings/connections-model.ts";
 import { NewChatBar, RepoMenu, type Where } from "./new-chat-bar.tsx";
 import { NextAction } from "../shell/NeedsMac.tsx";
-import { DOWNLOAD_URL, macNext } from "../state/sync/web-window.ts";
+import { macNext } from "../state/sync/web-window.ts";
 import { CONNECT_REPOSITORY, useWebNewChat } from "./new-chat-web.ts";
 import { lidMoves } from "./settings/lid-summary.ts";
 import { Wallpaper } from "../wallpaper/Wallpaper.tsx";
@@ -237,16 +237,17 @@ export function NewChat({ pane, autoFocus = true, actions, children }: NewChatPr
   const macStep = web ? macNext(web.mac) : null;
   const cloudPicker = useMemo(() => {
     if (!webChat || onRuntime) return null;
+    const action = macStep?.action;
     const nowhere: PickerLock | undefined =
       webChat.where === null
         ? {
             title: macStep?.title ?? "No place can run a chat now.",
             line: macStep?.line,
             action:
-              macStep?.action?.kind === "download"
-                ? { label: macStep.action.label, run: () => void window.open(DOWNLOAD_URL, "_blank", "noopener") }
-                : macStep?.action?.kind === "connect"
-                  ? ((place) => ({ label: macStep.action!.label, run: () => web?.usePlace(place) }))(macStep.action.place)
+              action?.kind === "download"
+                ? { label: action.label, run: () => void window.open(action.url, "_blank", "noopener") }
+                : action?.kind === "connect"
+                  ? { label: action.label, run: () => web?.usePlace(action.place) }
                   : undefined,
           }
         : undefined;

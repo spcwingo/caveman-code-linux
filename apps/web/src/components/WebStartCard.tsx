@@ -7,7 +7,7 @@ import { cn } from "@caveman-app/ui/lib/cn";
 import { useEffect, useState } from "react";
 import { hostedAccount } from "../state/cloud.ts";
 import { useWebWindow, type WebWindowValue } from "../state/runtime.tsx";
-import { DOWNLOAD_URL, startCard, type StartCard } from "../state/sync/web-window.ts";
+import { startCard, type StartCard } from "../state/sync/web-window.ts";
 import { emptyLine } from "./EmptyState.tsx";
 import { offersUnlock } from "./unlock-model.ts";
 import { UnlockPlans } from "./UnlockPlans.tsx";
@@ -34,7 +34,7 @@ export function StartCardView({
             </div>
             {row.action?.kind === "download" ? (
               <Button asChild variant="secondary" size="sm" className="shrink-0">
-                <a href={DOWNLOAD_URL} target="_blank" rel="noreferrer">
+                <a href={row.action.url} target="_blank" rel="noreferrer">
                   {row.action.label}
                 </a>
               </Button>

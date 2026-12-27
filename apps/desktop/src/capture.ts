@@ -93,9 +93,11 @@ export class CaptureWindow {
 
   show(): BrowserWindow {
     const win = (this.win ??= this.create());
-    // On the screen the pointer is on, a quarter of the way down, centred.
-    const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-    win.setBounds({ x: Math.round(workArea.x + (workArea.width - WIDTH) / 2), y: Math.round(workArea.y + workArea.height / 4), width: WIDTH, height: HEIGHT });
+    // Wayland leaves window placement to the compositor and has no global pointer coordinates.
+    if (process.platform !== "linux" || !(process.env.WAYLAND_DISPLAY || process.env.XDG_SESSION_TYPE === "wayland")) {
+      const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+      win.setBounds({ x: Math.round(workArea.x + (workArea.width - WIDTH) / 2), y: Math.round(workArea.y + workArea.height / 4), width: WIDTH, height: HEIGHT });
+    }
     win.show();
     win.focus();
     win.webContents.send(CAPTURE_SHOWN_CHANNEL);

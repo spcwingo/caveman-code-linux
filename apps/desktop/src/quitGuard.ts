@@ -19,9 +19,9 @@ export const runsHere = (chat: ChatState): boolean => RUNNING.has(chat.status) &
 
 export const workingHere = (chats: ReadonlyArray<ChatState>): number => chats.filter(runsHere).length;
 
-export const quitQuestion = (working: number) => ({
+export const quitQuestion = (working: number, platform: NodeJS.Platform = process.platform) => ({
   message: working === 1 ? "A chat is still working" : `${working} chats are still working`,
-  detail: `Quitting Caveman Code stops ${working === 1 ? "it" : "them"} on this Mac. Chats on Cloud computers keep going.`,
+  detail: `Quitting Caveman Code stops ${working === 1 ? "it" : "them"} on this ${platform === "darwin" ? "Mac" : "computer"}. Chats on Cloud computers keep going.`,
 });
 
 /** The person's "Don't ask again", in <userData>/quit.json. */

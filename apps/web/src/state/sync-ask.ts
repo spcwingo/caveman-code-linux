@@ -19,9 +19,19 @@ const read = (): SyncAsk => {
   return saved === "later" || saved === "never" ? saved : null;
 };
 
+/**
+ * On a completely fresh device (no prior localStorage), we initialize
+ * ask.open to true so the sync prompt appears after the first-run tour.
+ * The person can then choose "Not now" or "Turn on sync".
+ */
+let firstRun = true;
+
 let state: State | undefined;
-const listeners = new Set<() => void>();
-const get = (): State => (state ??= { answer: read(), open: false });
+let listeners = new Set<() => void>();
+const get = (): State => {
+  const initialized = firstRun ? (firstRun = false, { answer: read(), open: true }) : (state ??= { answer: read(), open: false });
+  return initialized;
+};
 const set = (next: State) => {
   state = next;
   for (const listener of listeners) listener();

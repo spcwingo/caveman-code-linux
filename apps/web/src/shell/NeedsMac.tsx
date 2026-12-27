@@ -10,7 +10,7 @@ import { arriveMotion } from "@caveman-app/ui/motion";
 import type { ReactNode } from "react";
 import { emptyLine, emptyTitle, MascotOnFloor } from "../components/EmptyState.tsx";
 import { useWebWindow, type WebWindowValue } from "../state/runtime.tsx";
-import { DOWNLOAD_URL, macNext, type MacHere, type MacNext } from "../state/sync/web-window.ts";
+import { desktopHere, macNext, type MacHere, type MacNext } from "../state/sync/web-window.ts";
 import { PageBar } from "./PageBar.tsx";
 
 export type MacPage = "chief" | "plugins" | "automations";
@@ -19,12 +19,12 @@ const PAGES: Record<
   MacPage,
   { readonly icon: PixelIconName; readonly name: string; readonly title: string }
 > = {
-  chief: { icon: "chief", name: "Chief", title: "Your Chief is on your Mac" },
-  plugins: { icon: "spaces", name: "Plugins", title: "Your plugins are on your Mac" },
+  chief: { icon: "chief", name: "Chief", title: "Your Chief is" },
+  plugins: { icon: "spaces", name: "Plugins", title: "Your plugins are" },
   automations: {
     icon: "automations",
     name: "Automations",
-    title: "Your automations are on your Mac",
+    title: "Your automations are",
   },
 };
 
@@ -67,7 +67,7 @@ export function MacStep({
         pose={web.mac.kind === "waiting" || web.mac.kind === "ask" ? "idle" : "sleeping"}
         scale={2}
       />
-      <h2 className={cn("mt-4", emptyTitle)}>{title}</h2>
+      <h2 className={cn("mt-4", emptyTitle)}>{title} on your {desktopHere() === "mac" ? "Mac" : "computer"}</h2>
       {next ? <p className={cn("mt-1", emptyLine)}>{next.line}</p> : null}
       <Chain mac={web.mac} page={name} />
       <NextAction next={next} web={web} />
@@ -91,7 +91,7 @@ export function NextAction({
     <div className="mt-4">
       {action.kind === "download" ? (
         <Button asChild size={size}>
-          <a href={DOWNLOAD_URL} target="_blank" rel="noreferrer">
+          <a href={action.url} target="_blank" rel="noreferrer">
             {action.label}
           </a>
         </Button>
@@ -143,7 +143,7 @@ function Chain({ mac, page }: { mac: MacHere; page: string }) {
                   : "bg-success",
           )}
         />
-        {mac.kind === "none" ? "Your Mac" : mac.name}
+        {mac.kind === "none" ? (desktopHere() === "mac" ? "Your Mac" : "Your computer") : mac.name}
         <span className="sr-only">, {state}</span>
       </span>
       <Icon icon={ArrowRight01Icon} className="size-3 text-[hsl(var(--subtle-foreground))]" />

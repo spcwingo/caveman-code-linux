@@ -70,7 +70,7 @@ export const OPEN_SOURCE_CREDITS: ReadonlyArray<CreditEntry> = [
     by: "Vercel Labs",
     license: "Apache-2.0 / MIT",
     url: "https://github.com/vercel-labs/agent-desktop",
-    note: "macOS computer-use helper and QuickJS-NG WebAssembly runtime.",
+    note: "macOS and Linux computer-use helper and QuickJS-NG WebAssembly runtime.",
   },
   {
     name: "node-datachannel & libdatachannel",

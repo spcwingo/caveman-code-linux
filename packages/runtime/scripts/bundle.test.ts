@@ -77,8 +77,9 @@ it("lists node-pty as native and the Claude Agent CLI as spawned", () => {
   expect(manifest.features).toContain("self-check");
   expect(JSON.parse(fs.readFileSync(path.join(outDir, "manifest.json"), "utf8"))).toEqual(manifest);
   for (const pkg of manifest.externals) expect(fs.existsSync(path.join(outDir, pkg.path, "package.json"))).toBe(true);
-  // The Caveman engine loads workers beside its own files, so it ships whole.
-  expect(manifest.externals).toContainEqual(expect.objectContaining({ name: "@caveman-ai/agent", path: "node_modules/@caveman-ai/agent" }));
+  expect(manifest.externals).toContainEqual(expect.objectContaining({ name: "undici", path: "node_modules/undici" }));
+  // Keep the published harness intact next to the runtime.
+  expect(manifest.externals).toContainEqual(expect.objectContaining({ name: "@caveman-ai/harness", path: "node_modules/@caveman-ai/harness" }));
 });
 
 it("says the version it was bundled with: --version and its manifest", () => {

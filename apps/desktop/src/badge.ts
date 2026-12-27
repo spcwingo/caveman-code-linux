@@ -4,7 +4,7 @@
 // counts (apps/web state/notifications.ts); main shows it. Electron-free, so it
 // tests without Electron.
 
-/** macOS shows big numbers whole; past this the badge says no more than it. */
+/** Linux shows big numbers whole; past this the badge says no more than it. */
 export const BADGE_MAX = 99;
 
 /** The count to show for what the page sent, or null to ignore it. Someone using the app sees no badge. */

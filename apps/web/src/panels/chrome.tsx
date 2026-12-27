@@ -10,7 +10,7 @@ import { isComposing } from "@caveman-app/ui/lib/ime";
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { chord } from "../state/keybindings.ts";
 import { arriveMotion } from "@caveman-app/ui/motion";
-import { IS_MAC } from "../lib/platform.ts";
+import { IS_LINUX, IS_MAC } from "../lib/platform.ts";
 import { Icon, type IconSvgElement } from "@caveman-app/ui/icons/huge";
 
 export { IS_MAC, isComposing, Keycap };
@@ -29,7 +29,7 @@ export function formatChord(chord: string, mac: boolean = IS_MAC): string {
   const parts = chord.endsWith("++") ? [...chord.slice(0, -2).split("+").filter(Boolean), "+"] : chord.split("+");
   const key = parts.pop()!;
   const name = (mac ? MAC_KEYS[key] : undefined) ?? (key === "`" ? "`" : key.length === 1 ? key.toUpperCase() : key[0]!.toUpperCase() + key.slice(1));
-  const mods = parts.map((m) => (mac ? { mod: "⌘", meta: "⌘", ctrl: "⌃", alt: "⌥", shift: "⇧" } : { mod: "Ctrl", meta: "Win", ctrl: "Ctrl", alt: "Alt", shift: "Shift" })[m] ?? m);
+  const mods = parts.map((m) => (mac ? { mod: "⌘", meta: "⌘", ctrl: "⌃", alt: "⌥", shift: "⇧" } : { mod: "Ctrl", meta: IS_LINUX ? "Super" : "Win", ctrl: "Ctrl", alt: "Alt", shift: "Shift" })[m] ?? m);
   // A Mac's menus order them ⌃⌥⇧⌘ whatever order the chord names them in.
   if (mac) mods.sort((a, b) => MAC_ORDER.indexOf(a) - MAC_ORDER.indexOf(b));
   return mac ? [...mods, name].join("") : [...mods, name].join("+");

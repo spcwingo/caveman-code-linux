@@ -12,7 +12,7 @@ vi.mock("electron", async () => {
 });
 vi.mock("electron-updater", async () => {
   const { EventEmitter } = await import("node:events");
-  return { autoUpdater: new EventEmitter() };
+  return { autoUpdater: new EventEmitter(), AppImageUpdater: EventEmitter };
 });
 vi.mock("../src/runtime.ts", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/runtime.ts")>();
@@ -26,7 +26,7 @@ vi.mock("../src/runtime.ts", async (importOriginal) => {
 });
 
 const { fake } = await import("./fakeElectron.ts");
-const { BADGE_CHANNEL } = await import("../src/ipc.ts");
+const { BADGE_CHANNEL, NOTCH_FEED_CHANNEL, NOTCH_ACTION_CHANNEL } = await import("../src/ipc.ts");
 const { DEFAULT_CAPTURE_SHORTCUT } = await import("../src/capture.ts");
 
 const until = async <T>(
@@ -121,6 +121,34 @@ describe("the desktop app", () => {
       backInTheApp: 0,
     });
   });
+
+  it.runIf(process.platform === "linux")(
+    "leaves a hidden app alone for MCP and opens a chat from the Linux tray",
+    () => {
+      const window = fake.windows[0]!;
+      window.hide();
+      fake.app.emit("second-instance", {}, ["caveman-code-desktop", "--hidden"]);
+      expect(window.isVisible()).toBe(false);
+      fake.ipc(NOTCH_FEED_CHANNEL, {
+        agents: [{ id: "work", title: "Tests & docs", status: { label: "Working" } }, null],
+      });
+      const item = fake.tray().find((item) => item.label === "Working — Tests && docs");
+      expect(item).toBeDefined();
+      item!.click();
+      expect(window.isVisible()).toBe(true);
+      expect(window.webContents.sent.at(-1)).toEqual([
+        NOTCH_ACTION_CHANNEL,
+        { type: "open", id: "work" },
+      ]);
+      fake.ipc(NOTCH_FEED_CHANNEL, null);
+      expect(fake.tray()).toHaveLength(0);
+      fake.app.emit("second-instance", {}, [
+        "caveman-code-desktop",
+        "caveman-code://settings/general",
+      ]);
+      expect(window.webContents.scripts.at(-1)).toEqual('location.hash = "#/settings/general"');
+    },
+  );
 
   it("is still whole after a logout another app cancelled: its runtime runs, and the window closes as before", async () => {
     const supervisor = started[0]!;

@@ -62,7 +62,7 @@ export function leftLine(left: ReadonlyArray<string> | undefined, workspace: Wor
   const named = left.length <= 3 ? left.join(", ") : `${left.slice(0, 3).join(", ")} and ${left.length - 3} more`;
   const computer = workspace.computer;
   // A Mac's own runtime names itself "This Mac": seen from anywhere else, that is its Mac.
-  const where = computer.kind === "caveman_cloud" ? computer.label : here ? THIS_COMPUTER : computer.kind === "this_mac" || !computer.label ? "its Mac" : computer.label;
+  const where = computer.kind === "caveman_cloud" ? computer.label : here ? THIS_COMPUTER : computer.kind === "this_mac" || !computer.label ? "its computer" : computer.label;
   return `Left on ${where}: ${named}.`;
 }
 
@@ -72,7 +72,7 @@ export type MoveContext = NonNullable<NonNullable<Result<"session.move.check">["
 const HANDOFF_WHY: Record<NonNullable<MoveContext["why"]>, string> = {
   over_cap: "Its session grew too big to copy, so a new session there gets the conversation and can read the rest.",
   no_session: "Its engine has no session of it yet, so a new one there gets the conversation.",
-  other_account: "That Mac signs in with its own login, so a new session there gets the conversation.",
+  other_account: "That computer uses its own login, so a new session there gets the conversation.",
 };
 
 /** How the conversation goes on where the chat lands, for the move card; null when the runtime does not say. */
@@ -479,7 +479,7 @@ export function ContinueHere({ workspace }: { workspace: Workspace }) {
     };
   }, [missing, shown, client, hub, workspace.session_id]);
   // Still on its Mac a while after: that Mac refused (its chat says why) or is mid-turn. The person may ask again.
-  const there = workspace.computer.label || "that Mac";
+  const there = workspace.computer.label || "that computer";
   usePendingTimeout(state, setState, setProblem, there);
   if (!client || !shown) return null;
   const repo = missing ? hub?.summary(workspace.session_id)?.repo || "its repository" : undefined;
@@ -930,7 +930,7 @@ export function CloudLoginNotice({ client, workspace }: { client: Client; worksp
 const KEPT_KEY = (sessionId: string, held: Pick<Held, "paths" | "commit">) => `caveman:moves:held-kept:${sessionId}:${held.commit ?? held.paths.join("\n")}`;
 /** Whether the person kept this Mac's versions of exactly this hold here (KEPT_KEY). */
 export const heldKept = (storage: Pick<Storage, "getItem">, sessionId: string, held: Pick<Held, "paths" | "commit">) => held.paths.length > 0 && storage.getItem(KEPT_KEY(sessionId, held)) !== null;
-/** Keep this Mac's, for this hold. */
+/** Keep local files, for this hold. */
 export const keepHeld = (storage: Pick<Storage, "setItem">, sessionId: string, held: Pick<Held, "paths" | "commit">) => storage.setItem(KEPT_KEY(sessionId, held), new Date().toISOString());
 
 type Held = Result<"session.move.held">;
@@ -980,7 +980,7 @@ function HeldFileReview({ file }: { file: HeldFile }) {
       </div>
       {file.runs !== undefined && file.runs.length > 0 ? (
         <div className="border-b border-border px-3 py-1.5 text-[12.5px]">
-          <div className="text-warning">Would run on this Mac:</div>
+          <div className="text-warning">Commands that would run here</div>
           <ul>
             {file.runs.map((command, i) => (
               <li key={i} className="whitespace-pre-wrap font-mono text-foreground [overflow-wrap:anywhere]">
@@ -1005,7 +1005,7 @@ function HeldFileReview({ file }: { file: HeldFile }) {
  * The held-back card as it renders (HeldSettingsCard keeps its state): the paths, and once the person asks to review
  * them, each one's changes. Apply Cloud's waits for the review (A-8), and only for what it could show whole (F-4); the
  * rest says how to apply it in git. Nothing takes focus as the card appears (a space typed in the composer never
- * presses Keep, F-6); once the review opens, Keep this Mac's, the safe answer, is focused.
+ * presses Keep, F-6); once the review opens, Keep local files, the safe answer, is focused.
  */
 export function HeldReview({
   held,
@@ -1041,7 +1041,7 @@ export function HeldReview({
             <Icon icon={CloudIcon} />
             {heldTitle(held)}
           </div>
-          <div className="text-[13px] text-muted-foreground">This Mac kept its own versions of these files. Cloud's versions can make an agent or a tool run code here, so look at them before you apply them:</div>
+          <div className="text-[13px] text-muted-foreground">This computer kept its own versions of these files. Review Cloud's versions before applying them because they can make an agent or a tool run code here.</div>
           {reviewing ? null : (
             <ul className="mt-1 text-[12.5px] text-muted-foreground">
               {held.paths.map((file) => (
@@ -1058,14 +1058,14 @@ export function HeldReview({
           ) : null}
           {unshown !== undefined ? (
             <div className="text-[12.5px] text-muted-foreground">
-              {unshown}, so they can't be applied from here. Keep this Mac's, or look at them and apply them in git from <span className="font-mono">refs/caveman/held/{sessionId}</span>.
+              {unshown}, so they can't be applied from here. Keep local files, or look at them and apply them in git from <span className="font-mono">refs/caveman/held/{sessionId}</span>.
             </div>
           ) : null}
         </div>
         <div className="mb-1 flex shrink-0 gap-2">
           {/* The safe answer, focused once the review opens: never on the card's own mount (F-6). */}
           <Button ref={keepRef} type="button" variant="ghost" size="sm" onClick={onKeep}>
-            Keep this Mac's
+            Keep local files
           </Button>
           {reviewing ? (
             <Button type="button" variant="secondary" size="sm" disabled={busy || !ready} onClick={onApply}>

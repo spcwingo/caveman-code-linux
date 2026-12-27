@@ -312,8 +312,8 @@ export const MANAGE = {
   fromMac: "Connect from the desktop app",
   /** The same, for a plan that is there and ended. */
   againFromMac: "Reconnect from the desktop app",
-  /** Under "No Mac?": a Claude plan is added by the line its own CLI prints. */
-  noMac: "No Mac?",
+  /** Under "No desktop app?": a Claude plan is added by the line its own CLI prints. */
+  noMac: "No desktop app?",
   claudeToken: "Run `claude setup-token` on any computer and paste the token here.",
 } as const;
 

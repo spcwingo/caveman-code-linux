@@ -82,9 +82,9 @@ test("install rows: in the page's order, Install when found, Installed when its 
     ["Claude Code", "ready", "Adds caveman-code to your Claude Code user servers."],
     ["Codex", "installed", "In ~/.codex/config.toml."],
     ["Cursor", "ready", "Adds caveman-code to ~/.cursor/mcp.json, for Cursor and cursor-agent."],
-    ["VS Code", "manual", "Not found on this Mac."],
-    ["Grok Build", "manual", "Not found on this Mac. Grok Build also reads Claude Code's servers."],
-    ["Grok Bot", "manual", "Not found on this Mac."],
+    ["VS Code", "manual", "Not found on this computer."],
+    ["Grok Build", "manual", "Not found on this computer. Grok Build also reads Claude Code's servers."],
+    ["Grok Bot", "manual", "Not found on this computer."],
     ["Any MCP client", "manual", "Goose, OpenCode, anything else: the command and its arguments."],
   ]);
   // Each row keeps its line to add by hand, for a failed install too.
@@ -168,13 +168,13 @@ test("a change shows at once and the runtime's answer replaces it", () => {
 
 test("each level says what it allows; Full access says it runs commands as you", () => {
   expect(LEVELS.map((l) => l.label)).toEqual(["Read", "Supervised", "Full access"]);
-  expect(LEVELS.find((l) => l.value === "full")!.line).toBe("Lets this agent run commands on this Mac as you.");
+  expect(LEVELS.find((l) => l.value === "full")!.line).toBe("Lets this agent run commands on this computer as you.");
   // Supervised is hard for changes, not for reading (spec v3).
   expect(LEVELS.find((l) => l.value === "supervised")!.line).toBe(
     "Starts and steers its own chats. They can read any file you can and run commands you already allowed; other commands and every edit wait for you.",
   );
   // A level is kept per name: every client connecting under it shares it.
-  expect(levelScope("Claude Code")).toBe("Applies to every Claude Code on this Mac.");
+  expect(levelScope("Claude Code")).toBe("Applies to every Claude Code on this computer.");
 });
 
 const render = (element: ReactElement) =>
@@ -194,7 +194,7 @@ test("an agent's row: its level and Disconnect; a disconnected one says so and o
   expect(blocked).toContain("Allow again");
   expect(blocked).not.toContain('aria-label="Disconnect Grok"');
   // At Full access the boundary is said on the row itself, not only in the menu.
-  expect(render(createElement(AgentRow, { agent: agent({ level: "full" }), error: null, onUpdate: () => undefined }))).toContain("Lets this agent run commands on this Mac as you.");
+  expect(render(createElement(AgentRow, { agent: agent({ level: "full" }), error: null, onUpdate: () => undefined }))).toContain("Lets this agent run commands on this computer as you.");
 });
 
 test("an install row: Install, Installed with Install again, or Copy with its line; busy and failed say so", () => {
@@ -211,7 +211,7 @@ test("an install row: Install, Installed with Install again, or Copy with its li
   expect(installed).toContain("Installed");
   expect(installed).toContain("Install again");
   const manual = html("vscode");
-  expect(manual).toContain("Not found on this Mac.");
+  expect(manual).toContain("Not found on this computer.");
   expect(manual).toContain("Copy the line for VS Code");
   expect(manual).not.toContain("Install Caveman MCP");
   // A failed install: why, under the row, and the line to add by hand beside Install.

@@ -156,7 +156,7 @@ test("Join your other Mac proves the typed code in its own connection's first he
     opener(() => ({ status: "pending", code: "X" }), [{ status: "approved", runtime_name: "Mac A", code: "X" }], async (h) => [await sealedAnswer(h, code, { role: "device" })]),
   ]) {
     const heard: Array<string | undefined> = [];
-    await expect(joinMac(forged.open, code, { device: async () => studio, answerMs: 300, onStatus: (s) => heard.push(s.role) })).rejects.toThrow(/never said it took it as one of your Macs/);
+    await expect(joinMac(forged.open, code, { device: async () => studio, answerMs: 300, onStatus: (s) => heard.push(s.role) })).rejects.toThrow(/never confirmed the pairing/);
     expect(heard).not.toContain("mac");
   }
   // That Mac refuses the code (wrong, used or old): the refusal, in its words, and the connection closes.
@@ -167,7 +167,7 @@ test("Join your other Mac proves the typed code in its own connection's first he
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(no.closed()).toBe(1);
   // Not reachable from here, or not a code: nothing goes.
-  await expect(joinMac(() => null, code, { device: async () => studio })).rejects.toThrow(/cannot reach that Mac/);
+  await expect(joinMac(() => null, code, { device: async () => studio })).rejects.toThrow(/cannot reach that computer/);
   const typo = opener(() => ({ status: "approved", code: "X" }), []);
   await expect(joinMac(typo.open, "ABCD-EFGH", { device: async () => studio })).rejects.toThrow(/12 letters and digits/);
   expect(typo.said).toEqual([]);

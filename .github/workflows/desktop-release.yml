@@ -1,6 +1,6 @@
-# Signed, notarized macOS builds and signed Windows builds for the updater's
-# public feeds, https://download.caveman.so/code/mac and /code/win (the R2
-# bucket caveman-downloads; apps/desktop/src/updates.ts reads them). By hand
+# Signed, notarized macOS builds, signed Windows builds and Linux packages for
+# the public feeds at https://download.caveman.so/code/{mac,win,linux} (the R2
+# bucket caveman-downloads, read by apps/desktop/src/updates). By hand
 # only. It stages the builds in the bucket and stops at a DRAFT release here:
 # a person publishes the draft, and desktop-publish.yml then makes it the
 # version installed apps update to and the Download buttons serve. Nothing
@@ -201,11 +201,21 @@ jobs:
             apps/desktop/release/latest.yml
           if-no-files-found: error
 
+  build-linux:
+    needs: notes
+    uses: ./.github/workflows/desktop-linux.yml
+    with:
+      sha: ${{ github.sha }}
+      version: ${{ inputs.version }}
+      publish: true
+    secrets:
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+
   draft:
     name: Draft release
-    needs: [notes, build, build-windows]
+    needs: [notes, build, build-windows, build-linux]
     # Windows is skipped when its signing is not set up (the notes job); a failed build stops the release.
-    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.build-windows.result == 'success' || (needs.build-windows.result == 'skipped' && needs.notes.outputs.windows == 'false')) }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.build-linux.result == 'success' && (needs.build-windows.result == 'success' || (needs.build-windows.result == 'skipped' && needs.notes.outputs.windows == 'false')) }}
     runs-on: ubuntu-24.04
     # The one job that writes: the draft release and its tag. Its checkout keeps the token for git ls-remote.
     permissions:
@@ -241,12 +251,21 @@ jobs:
           if git ls-remote --exit-code --tags origin "refs/tags/desktop-v$VERSION" > /dev/null; then echo "::error::desktop-v$VERSION is released already: pick a new version"; exit 1; fi
           node apps/desktop/scripts/release-notes.mjs body "$VERSION" > "$RUNNER_TEMP/notes.md"
           s3() { aws s3 --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" "$@"; }
-          # Versioned names: nothing reads them until desktop-publish.yml points latest-mac.yml (and latest.yml) at them.
+          # Versioned names: nothing reads them until desktop-publish.yml moves the platform feeds.
           mac=(artifacts/desktop-{arm64,x64}/*.dmg artifacts/desktop-{arm64,x64}/*.zip artifacts/desktop-{arm64,x64}/*.blockmap)
           for file in "${mac[@]}"; do
             s3 cp "$file" "s3://caveman-downloads/code/mac/${file##*/}" --cache-control "public, max-age=31536000, immutable"
           done
           s3 cp latest-mac.yml "s3://caveman-downloads/code/mac/$VERSION/latest-mac.yml" --cache-control "no-cache"
+          # Linux has an architecture-specific manifest. The AppImage block map is embedded.
+          linux=(artifacts/desktop-linux-{x64,arm64}/*.{AppImage,deb})
+          for file in "${linux[@]}"; do
+            s3 cp "$file" "s3://caveman-downloads/code/linux/${file##*/}" --cache-control "public, max-age=31536000, immutable"
+          done
+          for file in artifacts/desktop-linux-x64/latest-linux.yml artifacts/desktop-linux-arm64/latest-linux-arm64.yml; do
+            s3 cp "$file" "s3://caveman-downloads/code/linux/$VERSION/${file##*/}" --cache-control "no-cache"
+            linux+=("$file")
+          done
           # Windows: the installer, its blockmap, and latest.yml, the feed desktop-publish.yml points code/win at.
           win=()
           if [ -d artifacts/desktop-win-x64 ]; then
@@ -258,4 +277,4 @@ jobs:
           fi
           gh release create "desktop-v$VERSION" --draft --target "$GITHUB_SHA" \
             --title "Caveman Code $VERSION" --notes-file "$RUNNER_TEMP/notes.md" \
-            "${mac[@]}" latest-mac.yml "${win[@]}"
+            "${mac[@]}" latest-mac.yml "${win[@]}" "${linux[@]}"

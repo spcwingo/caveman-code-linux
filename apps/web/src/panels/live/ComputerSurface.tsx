@@ -17,7 +17,7 @@ import { Icon, HandIcon, CloudIcon, LaptopIcon } from "@caveman-app/ui/icons/hug
 import { memo, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { PermissionState } from "../../components/ComputerPermission.tsx";
-import { allowed, PERMISSIONS, useComputerAccess, type ComputerAccessState } from "../../state/computer-access.ts";
+import { allowed, permissionsFor, useComputerAccess, type ComputerAccessState } from "../../state/computer-access.ts";
 import { useComputersCloud, useRuntimeClient, useRuntimeSelector } from "../../state/runtime.tsx";
 import { BarButton, BarGroup, QuietButton, SurfaceBar, SurfaceEmpty } from "../chrome.tsx";
 import type { SurfaceProps } from "../registry.ts";
@@ -33,7 +33,7 @@ export default function ComputerSurface({ workspaceId, active }: SurfaceProps<"c
   const workspace = usePanelWorkspace();
   const engine = engines.find((e) => e.id === workspace?.engine)?.label ?? "The agent";
   if (workspace?.computer.kind === "this_mac") {
-    return <ThisMac workspaceId={workspaceId} projectId={workspace.project_id ?? null} active={active} engine={engine} computer={workspace.computer.label} />;
+    return <LocalComputer workspaceId={workspaceId} projectId={workspace.project_id ?? null} active={active} engine={engine} computer={workspace.computer.label} />;
   }
   // Cloud's list shows a chat on another Mac as a "pool" computer: not a Cloud computer, and not this Mac's screen.
   if (workspace && workspace.computer.kind !== "caveman_cloud") {
@@ -63,10 +63,10 @@ export default function ComputerSurface({ workspaceId, active }: SurfaceProps<"c
 }
 
 /**
- * This Mac: the window of the app the chat's agent is using, once the Mac allows it (Accessibility to use apps,
- * Screen Recording to see them). A Mac without computer use keeps the Cloud setup as the tab's body.
+ * A local runtime can use apps with accessibility access. Watching them also
+ * requires window capture, which the desktop session might restrict.
  */
-const ThisMac = memo(function ThisMac({ workspaceId, projectId, active, engine, computer }: { workspaceId: string; projectId: string | null; active: boolean; engine: string; computer: string }) {
+const LocalComputer = memo(function LocalComputer({ workspaceId, projectId, active, engine, computer }: { workspaceId: string; projectId: string | null; active: boolean; engine: string; computer: string }) {
   const { client, connection } = useRuntimeClient();
   const turnedOff = useRuntimeSelector((v) => v.settings?.computer_use === false);
   const access = useComputerAccess(active);
@@ -87,7 +87,7 @@ const ThisMac = memo(function ThisMac({ workspaceId, projectId, active, engine, 
           <span className="min-w-0 truncate text-[13px] text-muted-foreground">{computer}</span>
         </SurfaceBar>
         <p className="border-b border-border px-4 py-2.5 text-[12.5px] leading-[18px] text-muted-foreground">
-          The desktop is on Cloud computers: there, Caveman can use a Linux desktop, and you can watch it or take over here. This repo's Cloud setup:
+          {a.reason ?? "Local computer use is unavailable here."} You can still watch or take over a Cloud desktop.
         </p>
         <EnvironmentPanel workspaceId={workspaceId} projectId={projectId} />
       </>
@@ -120,6 +120,10 @@ const ThisMac = memo(function ThisMac({ workspaceId, projectId, active, engine, 
         <TurnedOff />
       ) : !allowed(a, "accessibility") ? (
         <Onboarding access={a} state={access} />
+      ) : a.platform === "linux" && !allowed(a, "screen_recording") ? (
+        <SurfaceEmpty icon={LaptopIcon} title="Window capture is unavailable" action={<QuietButton onClick={access.retry}>Check again</QuietButton>}>
+          {engine} can still use apps through AT-SPI. Your desktop session may restrict screenshots, especially on Wayland.
+        </SurfaceEmpty>
       ) : !allowed(a, "screen_recording") ? (
         <SurfaceEmpty icon={LaptopIcon} title="Screen Recording is off" action={<GuideButton state={access} quiet />}>
           {engine} can still use apps. Allow Screen Recording to see their windows here.
@@ -130,22 +134,22 @@ const ThisMac = memo(function ThisMac({ workspaceId, projectId, active, engine, 
         </SurfaceEmpty>
       ) : live.status === "unavailable" ? (
         <SurfaceEmpty title="App windows can't be shown here" action={<QuietButton onClick={live.retry}>Try again</QuietButton>}>
-          The runtime can't stream this Mac's windows right now.
+          The runtime can't stream this computer's windows right now.
         </SurfaceEmpty>
       ) : source ? (
-        <LiveView source={source} live={live} engine={engine} fit={fit} interactive={false} {...(app ? { using: app } : {})} placeholder={<MacWaiting live={live} engine={engine} />} />
+        <LiveView source={source} live={live} engine={engine} fit={fit} interactive={false} {...(app ? { using: app } : {})} placeholder={<LocalWaiting live={live} engine={engine} />} />
       ) : null}
     </>
   );
 });
 
 /** Before the first frame on This Mac: no app used in this chat yet, or one whose window isn't showing. */
-function MacWaiting({ live, engine }: { live: Live<ComputerState>; engine: string }) {
+function LocalWaiting({ live, engine }: { live: Live<ComputerState>; engine: string }) {
   if (live.status !== "live") return <div className="flex-1" />;
   if (live.controller === "none") {
     return (
       <SurfaceEmpty icon={LaptopIcon} title="No app in use yet">
-        When {engine} uses an app on this Mac, its window shows here. You can watch and take over.
+        When {engine} uses an app on this computer, its window shows here. You can watch and take over.
       </SurfaceEmpty>
     );
   }
@@ -153,30 +157,31 @@ function MacWaiting({ live, engine }: { live: Live<ComputerState>; engine: strin
   return <SurfaceEmpty title={app ? `Waiting for ${app}'s window` : "Waiting for the app's window"}>It shows here once the app has a window open.</SurfaceEmpty>;
 }
 
-/** First run on This Mac: what computer use is, the two permissions, and the way to System Settings. */
+/** Explain access on the computer hosting the runtime, including when the viewer is remote. */
 function Onboarding({ access, state }: { access: ComputerAccess; state: ComputerAccessState }) {
+  const linux = access.platform === "linux";
   return (
     <SurfaceEmpty
       icon={LaptopIcon}
-      title="Let agents use apps on this Mac"
+      title={linux ? "Enable desktop accessibility" : "Let agents use apps on this Mac"}
       action={
         <div className="flex w-[300px] max-w-full flex-col items-center gap-3">
           <ul aria-label="Permissions" className="w-full divide-y divide-border/60 rounded-lg border border-border text-left">
-            {PERMISSIONS.map((p) => (
+            {permissionsFor(access).map((p) => (
               <li key={p.key} className="flex items-center gap-3 px-3 py-2">
                 <div className="min-w-0 flex-1">
                   <div className="text-[13px] text-foreground">{p.label}</div>
                   <div className="text-[12px] leading-[17px] text-muted-foreground">{p.description}</div>
                 </div>
-                <PermissionState state={access[p.key]} />
+                <PermissionState state={access[p.key]} linux={linux} />
               </li>
             ))}
           </ul>
-          <GuideButton state={state} />
+          {linux ? <Button size="sm" onClick={state.retry}>Check again</Button> : <GuideButton state={state} />}
         </div>
       }
     >
-      They work in the background and never move your pointer. Each new app asks you first.
+      {linux ? "Linux apps must support AT-SPI. Agents ask before using each new app." : "They work in the background and never move your pointer. Each new app asks you first."}
     </SurfaceEmpty>
   );
 }
@@ -217,7 +222,7 @@ function TurnedOff() {
   const navigate = useNavigate();
   return (
     <SurfaceEmpty icon={LaptopIcon} title="Computer use is off" action={<QuietButton onClick={() => navigate("/settings/computer-use")}>Open Settings</QuietButton>}>
-      Agents can't use apps on this Mac until you turn it on.
+      Agents can't use apps on this computer until you turn it on.
     </SurfaceEmpty>
   );
 }

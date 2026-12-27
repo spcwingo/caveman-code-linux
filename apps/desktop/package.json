@@ -1,12 +1,14 @@
 {
   "name": "@caveman-app/desktop",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
-  "description": "Caveman Code for macOS and Windows",
+  "description": "Caveman Code Linux - Linux app with a terminal client",
+  "homepage": "https://github.com/spcwingo/caveman-code-linux",
+  "desktopName": "so.caveman.code.desktop",
   "author": "Caveman",
-  "productName": "Caveman Code",
+  "productName": "Caveman Code Linux",
   "main": "dist-electron/main.cjs",
   "exports": {
     "./bridge": {

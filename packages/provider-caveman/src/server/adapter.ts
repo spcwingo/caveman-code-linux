@@ -858,20 +858,11 @@ export const makeCavemanAdapterV2 = Effect.fn("makeCavemanAdapterV2")(function* 
         Option.isSome(plugins) && plugins.value.caveman !== undefined
           ? yield* plugins.value.caveman(input.threadId, cwd)
           : undefined;
-      // Space skills as the engine's agent environment (a load_skill tool and a skills index). The cwd
-      // only anchors the search, which covers exactly these roots: home exists here even when the
-      // workspace is in a Cloud computer's tools container.
+      // Only the runtime's explicit skill roots. A Cloud workspace may be in a separate tools container.
       const skills =
         projection === undefined || projection.skillRoots.length === 0
           ? undefined
-          : yield* Effect.promise(() =>
-              engine.plugins.loadAgentEnvironment({
-                cwd: NodeOS.homedir(),
-                skillRoots: projection.skillRoots,
-                includeDefaultRoots: false,
-                includeWorkspacePlugin: false,
-              }),
-            );
+          : yield* Effect.promise(() => engine.plugins.loadAgentEnvironment(projection.skillRoots));
       const openError = (cause: unknown) =>
         new ProviderAdapter.ProviderAdapterOpenSessionError({
           driver: CAVEMAN_PROVIDER,

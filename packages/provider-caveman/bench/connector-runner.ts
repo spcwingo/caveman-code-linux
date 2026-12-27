@@ -41,7 +41,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { UI_PROOF_INSTRUCTIONS } from "@caveman-app/engine-core/server/runtimeInstructions";
-import type { ExecRequest, ExecResult, ExecutionBackend } from "@caveman-ai/agent/execution-backend";
+import type { ExecRequest, ExecResult, ExecutionBackend } from "../src/server/execution.ts";
 import type { Api, Model, MutableModels } from "@earendil-works/pi-ai";
 import * as Effect from "effect/Effect";
 

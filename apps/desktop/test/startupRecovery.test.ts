@@ -112,6 +112,26 @@ describe("the startup recovery offer", () => {
     expect(downloadUrl("stable", "win32", "x64", "0.4.1")).toBe(
       "https://download.caveman.so/code/win/Caveman-Code-Setup-0.4.1-x64.exe",
     );
+    expect(downloadUrl("stable", "linux", "x64", "0.4.1")).toBe(
+      "https://download.caveman.so/code/linux/Caveman-Code-0.4.1-x64.AppImage",
+    );
+    expect(downloadUrl("nightly", "linux", "arm64")).toBe(
+      "https://download.caveman.so/code/nightly/linux/Caveman-Code-arm64.AppImage",
+    );
+  });
+
+  it("links Linux system installs to the matching Debian package", () => {
+    const previous = process.resourcesPath;
+    const resources = mkdtempSync(join(tmpdir(), "caveman-recovery-"));
+    writeFileSync(join(resources, "package-type"), "deb");
+    Object.defineProperty(process, "resourcesPath", { value: resources, configurable: true });
+    try {
+      expect(downloadUrl("stable", "linux", "arm64")).toBe(
+        "https://download.caveman.so/code/linux/Caveman-Code-arm64.deb",
+      );
+    } finally {
+      Object.defineProperty(process, "resourcesPath", { value: previous, configurable: true });
+    }
   });
 
   it("shows what the runtime said, escaped, says nothing was deleted, and offers no Try again for newer data", () => {

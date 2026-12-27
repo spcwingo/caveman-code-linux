@@ -1,5 +1,5 @@
-// Vercel's agent-desktop (Apache-2.0, github.com/vercel-labs/agent-desktop), which runs computer use on a Mac
-// (src/session-protocol/macDesktop): the native CLI and its macOS helper for one arch, from the npm release pinned
+// Vercel's agent-desktop (Apache-2.0, github.com/vercel-labs/agent-desktop), which runs computer use on macOS and Linux
+// (src/session-protocol/macDesktop): the native CLI and its platform helper for one arch, from the npm release pinned
 // here by its tarball's sha256, each binary checked again against the .sha256 the release ships beside it, and the
 // license pinned by its own. Checked at build time, on every build; nothing is downloaded at run time. The desktop
 // app (apps/desktop/scripts/package.mjs) carries them in `bin/` beside the runtime bundle, where macDesktop/cli.ts
@@ -44,16 +44,17 @@ async function fetchPinned(url: string, name: string, want: string, cacheDir: st
 }
 
 /**
- * Writes agent-desktop and its macOS helper for `arch` to `<dest>/bin` (mode 755) and the license to
+ * Writes agent-desktop and its platform helper for `arch` to `<dest>/bin` (mode 755) and the license to
  * `<dest>/bin/licenses/agent-desktop/`. Returns what it wrote.
  */
-export async function installAgentDesktop(input: { readonly arch: "arm64" | "x64"; readonly dest: string; readonly cacheDir: string }): Promise<ReadonlyArray<string>> {
+export async function installAgentDesktop(input: { readonly platform: "darwin" | "linux"; readonly arch: "arm64" | "x64"; readonly dest: string; readonly cacheDir: string }): Promise<ReadonlyArray<string>> {
   const tarball = await fetchPinned(TARBALL, "agent-desktop.tgz", AGENT_DESKTOP.tarball, input.cacheDir);
   const license = await fetchPinned(LICENSE, "LICENSE", AGENT_DESKTOP.license, input.cacheDir);
   // The archive goes into a new empty directory of its own, and only the two named files are taken from it.
   const unpacked = fs.mkdtempSync(path.join(os.tmpdir(), "agent-desktop-"));
   try {
-    const files = [`agent-desktop-darwin-${input.arch}`, `agent-desktop-macos-helper-darwin-${input.arch}`];
+    const helper = input.platform === "linux" ? "agent-desktop-linux-clipboard-owner" : "agent-desktop-macos-helper";
+    const files = ["agent-desktop", helper].map((name) => `${name}-${input.platform}-${input.arch}`);
     execFileSync("tar", ["-xzf", tarball, "-C", unpacked, ...files.flatMap((file) => [`package/bin/${file}`, `package/bin/${file}.sha256`])]);
     const bin = path.join(input.dest, "bin");
     const licenses = path.join(bin, "licenses", "agent-desktop");
@@ -61,7 +62,7 @@ export async function installAgentDesktop(input: { readonly arch: "arm64" | "x64
     const written: Array<string> = [];
     for (const [file, target] of [
       [files[0]!, "agent-desktop"],
-      [files[1]!, "agent-desktop-macos-helper"],
+      [files[1]!, helper],
     ] as const) {
       const source = path.join(unpacked, "package", "bin", file);
       const want = fs.readFileSync(`${source}.sha256`, "utf8").trim().split(/\s+/)[0];
@@ -86,6 +87,8 @@ if (import.meta.main) {
   if (arch !== "arm64" && arch !== "x64") throw new Error(`no agent-desktop for ${arch}`);
   const dest = path.resolve(args[0] ?? ".");
   const cacheDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.cache/agent-desktop");
-  const written = await installAgentDesktop({ arch, dest, cacheDir });
-  console.log(`installed agent-desktop ${AGENT_DESKTOP.version} (darwin-${arch}): ${written.join(", ")}`);
+  const platform = process.platform;
+  if (platform !== "linux" && platform !== "darwin") throw new Error(`no agent-desktop for ${platform}`);
+  const written = await installAgentDesktop({ platform, arch, dest, cacheDir });
+  console.log(`installed agent-desktop ${AGENT_DESKTOP.version} (${platform}-${arch}): ${written.join(", ")}`);
 }

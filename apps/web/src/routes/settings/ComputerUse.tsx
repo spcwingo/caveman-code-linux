@@ -2,16 +2,15 @@ import type { ComputerApp } from "@caveman-app/session-protocol";
 import { Button } from "@caveman-app/ui/components/button";
 import { Switch } from "@caveman-app/ui/components/switch";
 import { PermissionState } from "../../components/ComputerPermission.tsx";
-import { missingAny, PERMISSIONS, useComputerAccess } from "../../state/computer-access.ts";
+import { missingAny, permissionsFor, useComputerAccess } from "../../state/computer-access.ts";
 import { useRuntimeSelector } from "../../state/runtime.tsx";
 import { SettingRow, SettingsCard, useSaveSettings } from "./rows.tsx";
 
 const sameApp = (a: ComputerApp, b: ComputerApp) => (a.bundle_id && b.bundle_id ? a.bundle_id === b.bundle_id : a.name === b.name);
 
 /**
- * Settings > App > Computer use: agents using this Mac's apps through the runtime's `desktop` tool. The switch, the
- * two macOS permissions it takes, the apps allowed without asking (an approval's Always allow) and the ones no agent
- * may use. Only a Mac's runtime serves it; anywhere else the page says so.
+ * Local desktop access, its requirements, the apps allowed without asking
+ * and the ones no agent may use.
  */
 export function ComputerUseSettings() {
   const settings = useRuntimeSelector((v) => v.settings);
@@ -39,16 +38,17 @@ export function ComputerUseSettings() {
   if (!access.supported) {
     return (
       <SettingsCard>
-        <SettingRow label="Computer use runs on a Mac" description={access.reason ?? "Open Caveman Code on a Mac to let agents use its apps."} />
+        <SettingRow label="Computer use is unavailable here" description={access.reason ?? "Open Caveman Code on a Mac or Linux desktop with agent-desktop installed."} />
       </SettingsCard>
     );
   }
 
   const apps = settings?.computer_use_apps ?? [];
+  const linux = access.platform === "linux";
   return (
     <>
       <SettingsCard>
-        <SettingRow id="computer-use" label="Let agents use apps on this Mac" description="They work in the background and never move your pointer. Each new app asks you first.">
+        <SettingRow id="computer-use" label={linux ? "Let agents use apps on this computer" : "Let agents use apps on this Mac"} description={linux ? "Agents ask before using each new app through Linux accessibility services." : "They work in the background and never move your pointer. Each new app asks you first."}>
           <Switch id="computer-use" disabled={!settings} checked={settings?.computer_use !== false} onCheckedChange={(on) => void save({ computer_use: on })} />
         </SettingRow>
         {access.version ? (
@@ -58,9 +58,11 @@ export function ComputerUseSettings() {
         ) : null}
       </SettingsCard>
       <SettingsCard
-        title="Permissions"
+        title={linux ? "Desktop access" : "Permissions"}
         actions={
-          missingAny(access) ? (
+          linux ? (
+            <Button variant="secondary" onClick={retry}>Check again</Button>
+          ) : missingAny(access) ? (
             <div className="flex items-center gap-2">
               {awaitsReopen && reopen ? (
                 <Button variant="secondary" onClick={reopen}>
@@ -78,12 +80,13 @@ export function ComputerUseSettings() {
           ) : null
         }
       >
-        {PERMISSIONS.map((p) => (
+        {permissionsFor(access).map((p) => (
           <SettingRow key={p.key} label={p.label} description={p.description}>
-            <PermissionState state={access[p.key]} />
+            <PermissionState state={access[p.key]} linux={linux} />
           </SettingRow>
         ))}
-        {guideError ? <SettingRow label="System Settings didn't open" description={<span className="text-destructive">{guideError}</span>} /> : null}
+        {linux && error ? <SettingRow label="Couldn't check desktop access" description={<span className="text-destructive">{error}</span>} /> : null}
+        {!linux && guideError ? <SettingRow label="System Settings didn't open" description={<span className="text-destructive">{guideError}</span>} /> : null}
         {awaitsReopen ? <SettingRow label="Screen Recording is waiting on a reopen" description="macOS turns it on once Caveman Code reopens. Agents keep using apps meanwhile, without screenshots." /> : null}
       </SettingsCard>
       <SettingsCard title="Always allowed">

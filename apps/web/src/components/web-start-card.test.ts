@@ -12,7 +12,7 @@ import {
   type RuntimeContextValue,
   type WebWindowValue,
 } from "../state/runtime.tsx";
-import { DOWNLOAD_URL, MAC_ONLY_LINE, type MacHere } from "../state/sync/web-window.ts";
+import { DOWNLOAD_URL, LINUX_SETUP_URL, WEB_ONLY_LINE, type MacHere } from "../state/sync/web-window.ts";
 import { FreeWayRow } from "./UnlockPlans.tsx";
 import { WebStartCard } from "./WebStartCard.tsx";
 
@@ -68,7 +68,7 @@ test("a first visit with no Mac: the card is on the page with the free download 
   expect(said).toContain("Ways to start");
   expect(said).toContain("Run it free on your computer");
   expect(said).toContain("Run it in Cloud");
-  expect(said).toContain("Turn on sync on your Mac to see your chats here");
+  expect(said).toContain("Turn on sync in the desktop app to see your chats here");
   expect(
     links(view.host)
       .find((a) => a.textContent?.trim() === "Download for Mac")
@@ -79,7 +79,22 @@ test("a first visit with no Mac: the card is on the page with the free download 
   await view.unmount();
 });
 
-test("the card is on a computer that is not a Mac too: it says Mac only today and offers no download", async () => {
+test("Linux browsers get build instructions instead of a Mac download", async () => {
+  vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
+  vi.stubGlobal("navigator", { platform: "Linux x86_64" });
+  const view = await render(
+    createElement(RuntimeFixture, {
+      value: runtime({ call: () => new Promise(() => undefined), on: () => () => undefined }),
+      children: createElement(WebStartCard, { web: web(true, { kind: "none" }) }),
+    }),
+  );
+  expect(text(view.host)).not.toContain("Mac");
+  expect(links(view.host)[0]?.textContent).toBe("Linux setup");
+  expect(links(view.host)[0]?.getAttribute("href")).toBe(LINUX_SETUP_URL);
+  await view.unmount();
+});
+
+test("the card offers no download on devices without a setup link", async () => {
   vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
   vi.stubGlobal("navigator", { platform: "Win32", userAgent: "Windows NT 10.0" });
   const view = await render(
@@ -88,7 +103,7 @@ test("the card is on a computer that is not a Mac too: it says Mac only today an
       children: createElement(WebStartCard, { web: web(true, { kind: "none" }) }),
     }),
   );
-  expect(text(view.host)).toContain(MAC_ONLY_LINE);
+  expect(text(view.host)).toContain(WEB_ONLY_LINE);
   expect(links(view.host)).toEqual([]);
   expect(buttons(view.host, "Download for Mac")).toEqual([]);
   await view.unmount();
@@ -118,14 +133,14 @@ test("no card, and no line about sync, once the window has a chat or a Mac on li
 });
 
 test("the free way beside the plans: a download on a Mac, the plain line elsewhere", async () => {
-  const mac = await render(createElement(FreeWayRow, { canMac: true }));
+  const mac = await render(createElement(FreeWayRow, { platform: "mac" }));
   expect(text(mac.host)).toContain("Run it free on your computer");
   expect(links(mac.host)[0]?.getAttribute("href")).toBe(DOWNLOAD_URL);
   expect(links(mac.host)[0]?.textContent?.trim()).toBe("Download for Mac");
   await mac.unmount();
-  const other = await render(createElement(FreeWayRow, { canMac: false }));
+  const other = await render(createElement(FreeWayRow, { platform: null }));
   expect(text(other.host)).toContain("Run it free on your computer");
-  expect(text(other.host)).toContain(MAC_ONLY_LINE);
+  expect(text(other.host)).toContain(WEB_ONLY_LINE);
   expect(links(other.host)).toEqual([]);
   await other.unmount();
 });

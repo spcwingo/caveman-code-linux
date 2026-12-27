@@ -18,6 +18,16 @@ export interface SealedStorage {
   decryptString(sealed: Buffer): string;
 }
 
+/** Linux's basic_text backend can encrypt with a shared password even without a keyring. Never put private keys there. */
+export function desktopKeyStorage(storage: SealedStorage & { getSelectedStorageBackend(): string }, platform: NodeJS.Platform = process.platform): SealedStorage {
+  if (platform !== "linux") return storage;
+  return {
+    isEncryptionAvailable: () => storage.isEncryptionAvailable() && ["gnome_libsecret", "kwallet", "kwallet5", "kwallet6"].includes(storage.getSelectedStorageBackend()),
+    encryptString: (text) => storage.encryptString(text),
+    decryptString: (sealed) => storage.decryptString(sealed),
+  };
+}
+
 /**
  * A P-256 key kept in `file`, its private half sealed with `storage` (never in the clear on disk): read back, or made
  * once when there is none, or the one there does not unseal (another keychain's, a copied profile) or is no P-256 key.
@@ -75,6 +85,8 @@ export class DesktopDeviceKey {
   }
 
   private privateKey(): KeyObject {
+    // The sign IPC can arrive without a preceding describe call.
+    if (!this.available()) throw new Error("The system keyring cannot keep a device key.");
     // A key sealed by another keychain (a copied profile) or damaged is made again: Macs ask to allow it again.
     return (this.key ??= sealedP256Key(this.file, this.storage));
   }

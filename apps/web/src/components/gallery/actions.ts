@@ -8,6 +8,7 @@
 // after a wait.
 
 import type { Client } from "@caveman-app/session-protocol/client";
+import { IS_LINUX, IS_MAC } from "../../lib/platform.ts";
 import { asPng, imageBlob, mediaRef, nameFor } from "../../state/media.ts";
 
 export interface ImageTarget {
@@ -21,7 +22,7 @@ export interface ImageTarget {
 
 const desktop = () => (typeof window === "undefined" ? undefined : window.cavemanDesktop?.media);
 
-/** Shared through the desktop's share menu (macOS) or the Web Share API; else nothing to offer. */
+/** Shared through the desktop integration or the Web Share API. */
 export function canShare(): boolean {
   const media = desktop();
   if (media) return media.canShare;
@@ -30,7 +31,8 @@ export function canShare(): boolean {
 }
 
 /** Opens "in a new tab" in a browser; in the desktop, in the system's image viewer. */
-export const openLabel = () => (desktop() ? "Open in Preview" : "Open in new tab");
+export const openLabel = () => (desktop() ? (IS_MAC ? "Open in Preview" : "Open in image viewer") : "Open in new tab");
+export const shareLabel = () => (desktop() && IS_LINUX ? "Share by email" : "Share");
 
 /** A web image's own address; null for a file or a data: URL. */
 const webUrl = (src: string): string | null => {

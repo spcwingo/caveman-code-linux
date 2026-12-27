@@ -2,7 +2,7 @@
  * The Caveman engine's modules, imported on first use rather than at the runtime's start: the harness (one bundle with
  * its Pi packages) and the plugin and skill loader. Their graph was most of what a woken Cloud computer's runtime
  * loaded before it linked, and the link, an adopt and a tool call need none of it (Caveman Cloud the spec addendum
- * 2026-10-24). `@caveman-ai/agent/durable` stays a static import: a dozen files, and a move's journal reads it.
+ * 2026-10-24). The journal stays available at startup for moves.
  *
  * Everything here runs once a chat runs the engine; `prefetchCavemanEngine` starts the import early, once the
  * runtime has linked, so a first turn finds it loaded.
@@ -10,7 +10,7 @@
  * @module provider-caveman/server/engine
  */
 import type * as Harness from "@caveman-ai/harness";
-import type * as Plugins from "@caveman-ai/agent/plugins";
+import type * as Plugins from "./skills.ts";
 import * as Effect from "effect/Effect";
 
 import { loadHarness } from "./harness.ts";
@@ -24,7 +24,7 @@ let loading: Promise<CavemanEngine> | undefined;
 
 /** The engine's modules: the first call imports them, every later one shares that import. */
 export const loadCavemanEngine = (): Promise<CavemanEngine> =>
-  (loading ??= Promise.all([loadHarness(), import("@caveman-ai/agent/plugins")]).then(
+  (loading ??= Promise.all([loadHarness(), import("./skills.ts")]).then(
     ([harness, plugins]) => ({ harness, plugins }),
   ));
 

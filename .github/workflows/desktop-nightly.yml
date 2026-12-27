@@ -1,14 +1,14 @@
 # Nightly desktop builds from main for the Nightly update channel,
-# https://download.caveman.so/code/nightly/mac and /code/nightly/win
+# https://download.caveman.so/code/nightly/{mac,win,linux}
 # (apps/desktop/src/updates/updateChannels.ts). Every day and by hand.
 #
 # It publishes only when the repository variable NIGHTLY_ENABLED is `true`:
 # merging this file publishes nothing. Until then each run is a packaging check
 # of main (ad-hoc signed, smoked, kept as a run artifact), and uses no secret.
-# Once enabled, the builds are signed and notarized as releases are (the
-# secrets desktop-release.yml lists), smoked, and copied into the bucket under
-# versioned names; latest-mac.yml (and latest.yml) moves last, and only to a
-# version newer than the one it names. No draft, tag or GitHub release: a
+# Once enabled, builds use release settings and the macOS and Windows signing
+# secrets listed in desktop-release.yml. Smoke tests run before versioned
+# files are copied into the bucket. Feeds move last and only to a newer
+# version. No draft, tag or GitHub release: a
 # nightly's notes are its commit subjects (release-notes.mjs nightly), in its
 # feed for Settings > General and in the run summary. Stable releases still need
 # finished notes (desktop-release.yml).
@@ -238,11 +238,22 @@ jobs:
             apps/desktop/release/latest.yml
           if-no-files-found: error
 
+  build-linux:
+    needs: plan
+    uses: ./.github/workflows/desktop-linux.yml
+    with:
+      sha: ${{ needs.plan.outputs.sha }}
+      version: ${{ needs.plan.outputs.version }}
+      nightly: true
+      publish: ${{ needs.plan.outputs.publish == 'true' }}
+    secrets:
+      SENTRY_AUTH_TOKEN: ${{ needs.plan.outputs.publish == 'true' && secrets.SENTRY_AUTH_TOKEN || '' }}
+
   publish:
     name: Publish to the Nightly feed
-    needs: [plan, build, build-windows]
+    needs: [plan, build, build-windows, build-linux]
     # Only when enabled; Windows is skipped when its signing is not set up, and a failed build stops it.
-    if: ${{ !cancelled() && needs.plan.outputs.publish == 'true' && needs.build.result == 'success' && (needs.build-windows.result == 'success' || (needs.build-windows.result == 'skipped' && needs.plan.outputs.windows == 'false')) }}
+    if: ${{ !cancelled() && needs.plan.outputs.publish == 'true' && needs.build.result == 'success' && needs.build-linux.result == 'success' && (needs.build-windows.result == 'success' || (needs.build-windows.result == 'skipped' && needs.plan.outputs.windows == 'false')) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -272,6 +283,7 @@ jobs:
           s3() { aws s3 --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" "$@"; }
           bucket=s3://caveman-downloads/code/nightly/mac
           winbucket=s3://caveman-downloads/code/nightly/win
+          linuxbucket=s3://caveman-downloads/code/nightly/linux
           # The feed never goes back: refuse a version that is not above the one it serves.
           # Only a missing feed reads as none: any other error stops, so a failed read never moves it back.
           if head=$(aws s3api head-object --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" --bucket caveman-downloads --key code/nightly/mac/latest-mac.yml 2>&1); then
@@ -290,6 +302,12 @@ jobs:
           for arch in arm64 x64; do
             s3 cp "$bucket/Caveman-Code-$VERSION-$arch.dmg" "$bucket/Caveman-Code-$arch.dmg" \
               --metadata-directive REPLACE --content-type application/x-apple-diskimage --cache-control "public, max-age=300"
+            for ext in AppImage deb; do
+              file="Caveman-Code-$VERSION-$arch.$ext"
+              s3 cp "artifacts/nightly-linux-$arch/$file" "$linuxbucket/$file" --cache-control "public, max-age=31536000, immutable"
+              s3 cp "$linuxbucket/$file" "$linuxbucket/Caveman-Code-$arch.$ext" \
+                --metadata-directive REPLACE --content-type application/octet-stream --cache-control "public, max-age=300"
+            done
           done
           if [ -d artifacts/nightly-win-x64 ]; then
             for file in artifacts/nightly-win-x64/*.exe artifacts/nightly-win-x64/*.blockmap; do
@@ -301,6 +319,10 @@ jobs:
           # Last: installed apps on Nightly act on these.
           s3 cp latest-mac.yml "$bucket/latest-mac.yml" --content-type text/yaml --cache-control "no-cache"
           echo "Published: https://download.caveman.so/code/nightly/mac/latest-mac.yml" >> "$GITHUB_STEP_SUMMARY"
+          for file in artifacts/nightly-linux-x64/latest-linux.yml artifacts/nightly-linux-arm64/latest-linux-arm64.yml; do
+            s3 cp "$file" "$linuxbucket/${file##*/}" --content-type text/yaml --cache-control "no-cache"
+            echo "and https://download.caveman.so/code/nightly/linux/${file##*/}" >> "$GITHUB_STEP_SUMMARY"
+          done
           if [ -d artifacts/nightly-win-x64 ]; then
             s3 cp artifacts/nightly-win-x64/latest.yml "$winbucket/latest.yml" --content-type text/yaml --cache-control "no-cache"
             echo "and https://download.caveman.so/code/nightly/win/latest.yml" >> "$GITHUB_STEP_SUMMARY"
@@ -334,8 +356,8 @@ jobs:
           path: ${{ runner.temp }}/nightly
       - name: Unpack the app
         run: |
-          zip=$(ls "$RUNNER_TEMP"/nightly/*arm64*.zip | head -1)
-          ditto -x -k "$zip" "$RUNNER_TEMP/app"
+          archives=("$RUNNER_TEMP"/nightly/*arm64*.zip)
+          ditto -x -k "${archives[0]}" "$RUNNER_TEMP/app"
           test -x "$RUNNER_TEMP/app/Caveman Code.app/Contents/MacOS/Caveman Code"
       - name: ADEMark
         run: node apps/desktop/scripts/ademark/run.ts --tests A1,A5 --app "$RUNNER_TEMP/app/Caveman Code.app" --out "$RUNNER_TEMP/ademark/results.json"

@@ -8,7 +8,7 @@
  *
  * @module provider-caveman/server/skillMentions
  */
-import type { AgentEnvironment } from "@caveman-ai/agent/plugins";
+import type { AgentEnvironment } from "./skills.ts";
 
 import type { CavemanEngine } from "./engine.ts";
 

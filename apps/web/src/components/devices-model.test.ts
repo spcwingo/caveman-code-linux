@@ -9,46 +9,46 @@ const key = async (name: string, kind?: "mac") => webCryptoDeviceKey({ ...(await
 test("each row says how the device was allowed or removed", () => {
   expect(allowedCopy({ allowed_by: { device_id: "a", name: "Mac A" } })).toBe("Allowed through Mac A");
   expect(allowedCopy({ shared: true })).toBe("Allowed here");
-  expect(allowedCopy({})).toBe("This Mac only");
+  expect(allowedCopy({})).toBe("This computer only");
   expect(removedCopy({ removed_by: { device_id: "c", name: "Mac C" } })).toBe("Removed on Mac C");
   expect(removedCopy({})).toBe("Removed here");
   // Signed here, but Cloud would not carry it: this Mac only, and why.
-  expect(allowedCopy({})).toBe("This Mac only");
-  expect(notSharedCopy({ not_shared: "The person's device log is full." })).toBe(" Your other Macs did not get it: The person's device log is full.");
+  expect(allowedCopy({})).toBe("This computer only");
+  expect(notSharedCopy({ not_shared: "The person's device log is full." })).toBe(" Your other computers did not get it. The person's device log is full.");
   expect(notSharedCopy({})).toBe("");
   // Still in this Mac's outbox (it has not reached Caveman since): the other Macs do not have it yet (m-j).
-  expect(notSharedCopy({ waiting: true })).toBe(" Not yet sent to your other Macs: it goes once this Mac reaches Caveman.");
-  expect(notSharedCopy({ waiting: true, not_shared: "Refused." })).toBe(" Your other Macs did not get it: Refused.");
+  expect(notSharedCopy({ waiting: true })).toBe(" Your other computers will get it when this one connects to Caveman.");
+  expect(notSharedCopy({ waiting: true, not_shared: "Refused." })).toBe(" Your other computers did not get it. Refused.");
 });
 
-test("a Mac that joined with this Mac's code is named a Mac in the question, with what allowing it also allows (decision 31)", () => {
-  expect(requestCopy({ name: "iPhone, Safari", code: "4F2-9KM" }).title).toBe("iPhone, Safari wants to control this Mac. Allow?");
-  expect(requestCopy({ name: "iPhone, Safari", code: "4F2-9KM" }).detail).not.toMatch(/other Macs/);
+test("joining as a computer explains which devices it can approve", () => {
+  expect(requestCopy({ name: "iPhone, Safari", code: "4F2-9KM" }).title).toBe("iPhone, Safari wants to control this computer. Allow?");
+  expect(requestCopy({ name: "iPhone, Safari", code: "4F2-9KM" }).detail).not.toMatch(/other computers/);
   // A Mac's app that did not join with the code asks as a device, in a device's words.
-  expect(requestCopy({ name: "Studio", code: "4F2-9KM", role: "device" }).title).toBe("Studio wants to control this Mac. Allow?");
+  expect(requestCopy({ name: "Studio", code: "4F2-9KM", role: "device" }).title).toBe("Studio wants to control this computer. Allow?");
   const mac = requestCopy({ name: "Studio", code: "4F2-9KM", role: "mac" });
-  expect(mac.title).toBe("Studio joined with this Mac's code. Allow it as one of your Macs?");
+  expect(mac.title).toBe("Studio joined with this computer's code. Allow it as one of your computers?");
   // What it grants on this very Mac first: devices it allows control this Mac, and removing it removes them.
-  expect(mac.detail).toContain("As a Mac it could also allow other devices to control this Mac and your Macs that take this Mac's approvals. Removing it later removes those devices too.");
-  expect(mac.detail).toContain("Allow it only if you typed this Mac's code into it and it shows 4F2-9KM.");
+  expect(mac.detail).toContain("It could also allow other devices to control this computer and any others that accept approvals from here. Removing it later removes those devices too.");
+  expect(mac.detail).toContain("Allow it only if you typed this computer's code into it and it shows 4F2-9KM.");
   // A device allowed here before, joining now to count as a Mac: the same grant, and where its code is checked (it
   // drives this Mac already, so no waiting screen shows it: the app's Settings, Devices there does).
   const upgrade = requestCopy({ name: "Studio", code: "4F2-9KM", role: "mac" }, true);
-  expect(upgrade.title).toBe("Let Studio allow devices for this Mac?");
-  expect(upgrade.detail).toContain("Studio controls this Mac already, as a device, and joined with this Mac's code to count as one of your Macs.");
-  expect(upgrade.detail).toContain("allow other devices to control this Mac");
-  expect(upgrade.detail).toContain("the Caveman Code app there shows 4F2-9KM as This Mac's code (Settings, Devices)");
+  expect(upgrade.title).toBe("Let Studio allow devices for this computer?");
+  expect(upgrade.detail).toContain("Studio already controls this computer and used its code to join as one of your computers.");
+  expect(upgrade.detail).toContain("allow other devices to control this computer");
+  expect(upgrade.detail).toContain("the Caveman Code app there shows 4F2-9KM as This computer's code (Settings, Devices)");
   // Settings' row names a Mac too, never as a plain waiting device.
   expect(requestRowCopy({ code: "4F2-9KM" })).toBe("Waiting for you. It shows 4F2-9KM.");
-  expect(requestRowCopy({ code: "4F2-9KM", role: "mac" })).toBe("Joined with this Mac's code, as a Mac: it could also allow other devices to control this Mac. It shows 4F2-9KM.");
+  expect(requestRowCopy({ code: "4F2-9KM", role: "mac" })).toBe("It used this computer's code and could allow other devices to control this computer. It shows 4F2-9KM.");
   expect(requestRowCopy({ code: "4F2-9KM", role: "mac" }, true)).toBe(
-    "Joined with this Mac's code to count as a Mac: it could also allow other devices to control this Mac. Allow it only if the Caveman Code app there shows 4F2-9KM as This Mac's code (Settings, Devices).",
+    "Joining would let it allow other devices to control this computer. Allow it only if the Caveman Code app there shows 4F2-9KM as This computer's code (Settings, Devices).",
   );
-  expect(ownCodeCopy("7QX-2DM")).toBe("This Mac's code is 7QX-2DM. When this Mac connects to another of your Macs, that Mac asks you to check it.");
+  expect(ownCodeCopy("7QX-2DM")).toBe("This computer's code is 7QX-2DM. Check it on the other computer when you connect.");
 });
 
 test("Add a Mac shows the code with the time it has left, and Join lists the person's other Macs by name", () => {
-  expect(pairingCopy(599_400)).toBe("Type it in Caveman Code on your other Mac: Settings, Devices, Join your other Mac. It works once, for 9:59 more.");
+  expect(pairingCopy(599_400)).toBe("On the other computer, enter it in Settings > Devices > Join your other computer. It works once, for 9:59 more.");
   expect(pairingCopy(61_000)).toMatch(/for 1:01 more\.$/);
   expect(pairingCopy(0)).toMatch(/for 0:00 more\.$/);
   const runtimes = [
@@ -119,15 +119,15 @@ test("the Allow dialog keeps the request it shows: one that arrives meanwhile ne
 test("Remove asks first, saying what it does on the person's other Macs; a Mac's removal takes what it allowed along (m-15)", () => {
   expect(removeConfirmCopy({ name: "iPhone, Safari" }, true)).toEqual({
     title: "Remove iPhone, Safari?",
-    detail: "It stops controlling this Mac now, and your other Macs that take this Mac's approvals remove it too. To let it back in, unblock it on each Mac.",
+    detail: "It loses access here and on your other computers that accept approvals from here. To let it back in, unblock it on each computer.",
   });
   expect(removeConfirmCopy({ name: "Studio", role: "mac" }, true).detail).toContain("Devices it allowed are removed with it.");
   // A browser (its key signs nothing): this Mac only.
-  expect(removeConfirmCopy({ name: "iPhone, Safari" }, false).detail).toBe("It stops controlling this Mac now. To let it back in, unblock it here.");
+  expect(removeConfirmCopy({ name: "iPhone, Safari" }, false).detail).toBe("It stops controlling this computer now. To let it back in, unblock it here.");
 });
 
 test("Add a Mac announces events, never the countdown: shown, then used or out of time (m-14)", async () => {
-  expect(pairingAnnouncement("live")).toBe("A code for your other Mac is shown. It works once, for 10 minutes.");
+  expect(pairingAnnouncement("live")).toBe("A code for your other computer is shown. It works once, for 10 minutes.");
   expect(pairingAnnouncement("gone")).toBe("That code was used or ran out.");
   expect(pairingAnnouncement("none")).toBe("");
   // The code and its countdown, as the row shows them: nothing in them is a live region, so no second is read out.

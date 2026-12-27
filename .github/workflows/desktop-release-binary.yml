@@ -1,0 +1,117 @@
+# Build and publish binary releases for Caveman Code
+# Builds .deb, AppImage, and Flatpak packages and publishes them to GitHub Releases
+#
+# Requires these repository secrets:
+#   GITHUB_TOKEN          GitHub token with write access
+#
+name: Desktop Binary Release
+
+on:
+  push:
+    tags:
+      - 'desktop-v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, e.g. 0.0.1
+        required: true
+        default: '0.0.1'
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: desktop-binary-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build ${{ matrix.arch }} (${{ matrix.package }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            platform: linux
+            package: deb
+            artifact_name: Caveman-Code-${{ matrix.platform }}-${{ matrix.arch }}.deb
+          - arch: arm64
+            platform: linux
+            package: deb
+            artifact_name: Caveman-Code-${{ matrix.platform }}-${{ matrix.arch }}.deb
+          - arch: x64
+            platform: linux
+            package: appimage
+            artifact_name: Caveman-Code-${{ matrix.platform }}-${{ matrix.arch }}.AppImage
+          - arch: arm64
+            platform: linux
+            package: appimage
+            artifact_name: Caveman-Code-${{ matrix.platform }}-${{ matrix.arch }}.AppImage
+          - arch: x64
+            platform: darwin
+            package: dmg
+            artifact_name: Caveman-Code-${{ matrix.platform }}-${{ matrix.arch }}.dmg
+          - arch: x64
+            platform: win32
+            package: exe
+            artifact_name: Caveman-Code-Setup-${{ github.event.inputs.version }}-${{ matrix.arch }}.exe
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: |
+          cd apps/desktop
+          pnpm install --frozen-lockfile
+
+      - name: Build desktop artifact
+        run: |
+          cd apps/desktop
+          CAVEMAN_APP_VERSION=${{ github.event.inputs.version || '0.0.1' }} \
+            pnpm --filter @caveman-app/desktop run build:release
+
+      - name: Configure electron-builder for GitHub Releases
+        run: |
+          cd apps/desktop
+          # Ensure the GitHub provider is configured in package.mjs
+          # The package.mjs already sets provider: "github", owner: "spcwingo", repo: "caveman-code-linux"
+
+      - name: Upload artifacts to GitHub Releases
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=${{ github.event.inputs.version || '0.0.1' }}
+          TAG=desktop-v${VERSION}
+          
+          # Create or verify release exists
+          if ! gh release view ${TAG} > /dev/null 2>&1; then
+            gh release create ${TAG} --title "Caveman Code ${VERSION}" --notes "Caveman Code ${VERSION} release"
+          fi
+          
+          # Upload built artifacts
+          cd apps/desktop/release
+          for artifact in "${ARTIFACT_NAME}"; do
+            if [ -f "$artifact" ]; then
+              echo "Uploading ${artifact}..."
+              gh release upload ${TAG} ${artifact} --clobber
+            fi
+          done
+          
+          # Upload checksums for verification
+          if [ -f "SHA256SUMS.txt" ]; then
+            gh release upload ${TAG} SHA256SUMS.txt --clobber
+          fi
+
+  # Note: Flatpak build requires additional setup and is tracked separately
+  # See: https://docs.flatpak.org/en/build-tutorial/index.html

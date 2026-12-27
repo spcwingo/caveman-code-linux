@@ -17,7 +17,7 @@ import { IMPORT_TIMEOUT_MS, importGroups, type ImportGroup, type ImportRow, init
 import { serverNeeds, type Server } from "./installed.ts";
 import { ServerSetup } from "./ServerSetup.tsx";
 import { ErrorLine, focusDialog, message } from "./shared.tsx";
-import { IS_WINDOWS } from "../../lib/platform.ts";
+import { IS_LINUX, IS_WINDOWS } from "../../lib/platform.ts";
 
 type Outcome = { ok: true } | { ok: false; reason: string };
 
@@ -283,7 +283,7 @@ export function useImportFolder(onAdded: (line: string, added: { readonly kind: 
               if (path.trim()) void look(path.trim());
             }}
           >
-            <Input autoFocus aria-label="Folder path" placeholder={IS_WINDOWS ? "C:\\Users\\you\\my-plugins" : "/Users/you/my-plugins"} value={path} onChange={(e) => setPath(e.target.value)} className="font-mono" />
+            <Input autoFocus aria-label="Folder path" placeholder={IS_WINDOWS ? "C:\\Users\\you\\my-plugins" : IS_LINUX ? "/home/you/my-plugins" : "/Users/you/my-plugins"} value={path} onChange={(e) => setPath(e.target.value)} className="font-mono" />
           </form>
           <ErrorLine>{error}</ErrorLine>
           <DialogFooter>

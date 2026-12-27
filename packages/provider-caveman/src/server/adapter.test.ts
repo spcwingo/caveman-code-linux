@@ -34,9 +34,9 @@ import * as ProviderHost from "@caveman-app/engine-core/server/ProviderHost";
 import * as SessionPlugins from "@caveman-app/engine-core/server/SessionPlugins";
 import * as ChiefSessions from "@caveman-app/engine-core/server/ChiefSessions";
 import * as TestProviderHost from "@caveman-app/engine-testing/TestProviderHost";
-import { durableConversationCheckpoint } from "@caveman-ai/agent/durable";
-import { localExecutionBackend, type ExecRequest, type ExecutionBackend } from "@caveman-ai/agent/execution-backend";
-import { fauxModel } from "@caveman-ai/agent/testing";
+import { createHash } from "node:crypto";
+import { localExecutionBackend } from "./backendFixtures.ts";
+import { fauxModel } from "../testing.ts";
 import { createAssistantMessageEventStream, getCurrentSystemPrompt, type AssistantMessage, type Context } from "@earendil-works/pi-ai";
 import { builtinModels } from "@earendil-works/pi-ai/providers/all";
 import * as Cause from "effect/Cause";
@@ -60,7 +60,7 @@ import { CavemanSettings } from "../settings.ts";
 import { CAVEMAN_PROVIDER, cavemanMcpServers, chiefInstructions, failureFrom, makeCavemanAdapterV2, type CavemanEngineOverrides } from "./adapter.ts";
 import { cavemanModels, readCavemanKeys, setCavemanKey } from "./credentials.ts";
 import { effortCapabilities } from "./driver.ts";
-import { CavemanExecutionBackend, CavemanToolsStreamRef, type CavemanToolsStream } from "./execution.ts";
+import { CavemanExecutionBackend, CavemanToolsStreamRef, type CavemanToolsStream, type ExecRequest, type ExecutionBackend } from "./execution.ts";
 import { cavemanHarnessRoot, cavemanRunCarries, classicRunMessages, readCavemanRun, writeCavemanRun } from "./journal.ts";
 import { CavemanRuntimeToolsRef } from "./runtimeTools.ts";
 
@@ -1869,6 +1869,9 @@ describe("CavemanAdapterV2", () => {
 
   it.live("a thread the classic engine journaled goes on on the harness, with what was said kept", () =>
     Effect.gen(function* () {
+      const durableConversationCheckpoint = (sessionId: string, messages: unknown[]) => ({
+        sessionId, messages, messagesSha256: createHash("sha256").update(JSON.stringify(messages)).digest("hex"),
+      });
       // The classic engine's durable journal for one run, as it left it on disk: run_started and run_completed carry
       // the conversation, its read_file call included (a tool the harness does not declare).
       const host = yield* ProviderHost.ProviderHost;

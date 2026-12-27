@@ -24,21 +24,21 @@ test("no Mac signed in: the download is the step, and none of the three is done"
   for (const runtimes of [null, list(), list(runtime("box", { kind: "cloud" }))]) {
     const here = macHere(runtimes, nobody, never);
     expect(here).toEqual({ kind: "none" });
-    expect(macNext(here, true)?.action).toEqual({ kind: "download", label: "Download for Mac" });
+    expect(macNext(here, "mac")?.action).toEqual({ kind: "download", label: "Download for Mac", url: DOWNLOAD_URL });
     expect(macSteps(here).map((s) => s.done)).toEqual([false, false, false]);
   }
   expect(DOWNLOAD_URL).toBe("https://caveman.so/download");
 });
 
-test("no Mac signed in, on a computer that is not a Mac: it says the app is Mac only today and the web works, and offers no download", () => {
-  const next = macNext({ kind: "none" }, false);
+test("a device without a setup path can use the web app", () => {
+  const next = macNext({ kind: "none" }, null);
   expect(next).toEqual({
-    title: "The desktop app is Mac only today",
-    line: "The desktop app is Mac only today. The web app works now.",
+    title: "Connect a computer",
+    line: "Use the web app here, or connect a computer running Caveman Code.",
     action: null,
   });
   // The Mac's own steps (open it, allow this browser) do not depend on what this browser runs on.
-  expect(macNext({ kind: "asleep", name: "Studio" }, false)?.title).toBe(
+  expect(macNext({ kind: "asleep", name: "Studio" }, null)?.title).toBe(
     "Open Caveman Code on Studio",
   );
 });
@@ -48,7 +48,7 @@ test("a Mac that is not on line is named, with nothing for this browser to press
   expect(here).toEqual({ kind: "asleep", name: "Studio" });
   expect(macNext(here)).toMatchObject({ title: "Open Caveman Code on Studio", action: null });
   expect(macSteps(here)).toEqual([
-    { id: "get", label: "Get Caveman Code for Mac", done: true },
+    { id: "get", label: "Get Caveman Code", done: true },
     { id: "open", label: "Open it on Studio", done: false },
     { id: "allow", label: "Allow this browser", done: false },
   ]);

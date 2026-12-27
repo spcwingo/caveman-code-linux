@@ -322,7 +322,7 @@ function CaptureShortcut({ value, onSave }: { value: string; onSave: (accelerato
     if (next?.registered && next.accelerator === accelerator) {
       setNote(null);
       await onSave(accelerator);
-    } else setNote(`${formatAccelerator(accelerator)} is taken by another app; ${next?.registered ? `${formatAccelerator(next.accelerator)} still works` : "nothing is bound"}.`);
+    } else setNote(`${formatAccelerator(accelerator)} is unavailable. ${next?.registered ? `${formatAccelerator(next.accelerator)} still works` : "No shortcut is set"}.`);
   };
   const shown = state?.accelerator ?? value;
   return (
@@ -335,7 +335,7 @@ function CaptureShortcut({ value, onSave }: { value: string; onSave: (accelerato
           ) : note ? (
             <span className="text-destructive">{note}</span>
           ) : state && !state.registered ? (
-            <span className="text-destructive">{formatAccelerator(shown)} could not be registered: another app has it. Pick another.</span>
+            <span className="text-destructive">{formatAccelerator(shown)} is unavailable. Try another shortcut or check your desktop's shortcut permissions.</span>
           ) : (
             `Click, then press keys with ${IS_MAC ? "⌃, ⌥ or ⌘" : "Ctrl or Alt"}.`
           )

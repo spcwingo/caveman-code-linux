@@ -82,6 +82,7 @@ class FakeWebContents extends EventEmitter {
   mainFrameLoading = false;
   framesLoading = false;
   readonly scripts: string[] = [];
+  readonly sent: unknown[][] = [];
   /** Electron's: true while any frame of the page loads, an iframe included. */
   isLoading() {
     return this.mainFrameLoading || this.framesLoading;
@@ -102,7 +103,9 @@ class FakeWebContents extends EventEmitter {
     this.scripts.push(code);
     return Promise.resolve();
   }
-  send() {}
+  send(...args: unknown[]) {
+    this.sent.push(args);
+  }
   setWindowOpenHandler() {}
   reload() {
     void this.load(this.url);
@@ -197,6 +200,16 @@ const ipcMain = stubbed({
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- menu templates take any of Electron's item fields.
 type Template = Array<Record<string, any>>;
+let trayMenu: Template = [];
+class Tray extends EventEmitter {
+  setToolTip() {}
+  setContextMenu(menu: { template: Template }) {
+    trayMenu = menu.template;
+  }
+  destroy() {
+    trayMenu = [];
+  }
+}
 let appMenu: Template = [];
 const Menu = stubbed({
   buildFromTemplate: (template: Template) => stubbed({ template }),
@@ -241,6 +254,7 @@ export const electron = {
   BrowserWindow: FakeWindow,
   ipcMain,
   Menu,
+  Tray,
   globalShortcut,
   screen,
   powerMonitor,
@@ -249,6 +263,7 @@ export const electron = {
   ),
   safeStorage: stubbed({
     isEncryptionAvailable: () => true,
+    getSelectedStorageBackend: () => "gnome_libsecret",
     encryptString: (text: string) => Buffer.from(text),
     decryptString: (sealed: Buffer) => sealed.toString(),
   }),
@@ -309,4 +324,5 @@ export const fake = {
     item.click(item, focused ?? undefined, {});
   },
   shortcut: (accelerator: string) => shortcuts.get(accelerator),
+  tray: () => trayMenu,
 };

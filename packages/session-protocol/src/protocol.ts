@@ -2127,6 +2127,7 @@ export const ComputerPermission = Schema.Literals(["granted", "denied", "unknown
  */
 export const ComputerAccess = Schema.Struct({
   supported: Schema.Boolean,
+  platform: optionalKey(Schema.Literals(["linux", "darwin"])),
   reason: optionalKey(Schema.String),
   accessibility: ComputerPermission,
   screen_recording: ComputerPermission,

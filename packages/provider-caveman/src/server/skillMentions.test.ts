@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import * as plugins from "@caveman-ai/agent/plugins";
+import * as plugins from "./skills.ts";
 import { describe, expect, it } from "vitest";
 
 import { expandSkillMentions } from "./skillMentions.ts";
@@ -17,7 +17,7 @@ const environment = async () => {
     mkdirSync(join(root, name));
     writeFileSync(join(root, name, "SKILL.md"), `---\nname: ${name}\ndescription: ${name} skill\n---\n${body}\n`);
   }
-  return plugins.loadAgentEnvironment({ cwd: root, skillRoots: [root], includeDefaultRoots: false, includeWorkspacePlugin: false });
+  return plugins.loadAgentEnvironment([root]);
 };
 
 describe("expandSkillMentions", () => {

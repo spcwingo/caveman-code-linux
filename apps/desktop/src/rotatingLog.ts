@@ -5,7 +5,7 @@
 // (app/DesktopObservability.ts, MIT, 13aa882c22). Electron-free.
 //
 // Appends are synchronous, so a turnover only renames files nothing is still
-// writing: with a stream's writes in flight across the renames, Windows CI saw
+// writing: with a stream's writes in flight across the renames, Linux CI saw
 // lines land in the wrong file.
 import { closeSync, existsSync, openSync, renameSync, rmSync, statSync, writeSync } from "node:fs";
 import { join } from "node:path";

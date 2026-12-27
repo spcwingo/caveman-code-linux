@@ -137,7 +137,7 @@ contextBridge.exposeInMainWorld("cavemanDesktop", {
   /** Computer use's guide panel over System Settings (src/computerGuide.ts), for one permission or the missing ones. */
   computerGuide: {
     open: (permission?: "accessibility" | "screen_recording") => ipcRenderer.send(COMPUTER_GUIDE_OPEN_CHANNEL, permission ?? null),
-    /** macOS applies Screen Recording once the app reopens. */
+    /** Linux applies Screen Recording once the app reopens. */
     reopen: () => ipcRenderer.send(COMPUTER_GUIDE_ACTION_CHANNEL, "reopen"),
   },
   /** Where a dropped file or folder lives on disk ("" for one that is not on disk): a folder dropped on the sidebar is added as a project. */
@@ -172,7 +172,7 @@ contextBridge.exposeInMainWorld("cavemanDesktop", {
     get: () => ipcRenderer.invoke(POWER_GET_CHANNEL),
     set: (on: boolean) => ipcRenderer.invoke(POWER_SET_CHANNEL, on === true),
   },
-  /** Calls with the Chief and talking to type: the microphone's macOS permission ("granted", "denied", "not-determined"...), asked once. */
+  /** Calls with the Chief and talking to type: the microphone's Linux permission ("granted", "denied", "not-determined"...), asked once. */
   microphone: {
     status: () => ipcRenderer.invoke(MIC_STATUS_CHANNEL) as Promise<string>,
     ask: () => ipcRenderer.invoke(MIC_ASK_CHANNEL) as Promise<boolean>,

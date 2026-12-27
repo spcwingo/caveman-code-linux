@@ -28,7 +28,7 @@ import {
 } from "../state/cloud.ts";
 import { CLOUD_OFF } from "../state/environment.ts";
 import type { WebWindowValue } from "../state/runtime.tsx";
-import { canGetMacHere, type ChatPlaces } from "../state/sync/web-window.ts";
+import { desktopHere, type ChatPlaces } from "../state/sync/web-window.ts";
 import { planModels } from "./cloud-models.ts";
 import { CLOUD_AGENTS } from "./cloud-need.ts";
 import type { CloudChoice, OtherMac, Where } from "./new-chat-bar.tsx";
@@ -48,7 +48,7 @@ export const NO_FILES_IN_CLOUD =
 export const planToSend = (canMac: boolean): string =>
   `Chats in Cloud come with a plan. Pick one to send this${canMac ? ", or run it free on your computer" : ""}.`;
 /** What it says in this browser as it loads; a send reads the browser again (planToSend). */
-export const PLAN_TO_SEND = planToSend(canGetMacHere());
+export const PLAN_TO_SEND = planToSend(desktopHere() !== null);
 
 /**
  * Where a new chat runs from a browser window: the person's pick while that place can still take a chat, else the Mac
@@ -275,7 +275,7 @@ export function useWebNewChat(web: WebWindowValue | null, deps: Deps = {}): WebN
     const known = account.current ?? (await readAccount().catch(() => null));
     if (!offersUnlock(known)) return;
     await new Promise<void>((go, back) => {
-      waiting.current = { go, back: () => back(new Error(planToSend(canGetMacHere()))) };
+      waiting.current = { go, back: () => back(new Error(planToSend(desktopHere() !== null))) };
       setUnlocking(true);
     });
   };

@@ -114,7 +114,7 @@ function AutomationView({ automation: a, runId }: { automation: Automation; runI
               // An agent set it to run on Cloud: nothing else to do with it until the person allows it.
               <>
                 <MoreMenu automation={a} actions={actions} />
-                <Button className="ml-1" title="It runs on a Cloud computer of its own, this Mac closed or not, and spends computer time and credits." onClick={() => void actions.allow(a)}>
+                <Button className="ml-1" title="It runs on a Cloud computer of its own, even when this computer is off, and spends computer time and credits." onClick={() => void actions.allow(a)}>
                   <Glyph name="computer-cloud" className="size-3.5" />
                   Allow
                 </Button>
@@ -401,7 +401,7 @@ function statusOf(a: Automation): { word: string; dot: string; note?: string } {
     return {
       word: "Waiting for you",
       dot: "bg-warning",
-      note: `An agent set this to run on a Cloud computer of its own, so it runs with this Mac closed. It spends computer time and credits, so it starts once you allow it.${a.last_error ? ` It could not start last time: ${a.last_error}` : ""}`,
+      note: `An agent set this to run on a Cloud computer of its own, so it runs even when this computer is off. It spends computer time and credits, so it starts once you allow it.${a.last_error ? ` It could not start last time: ${a.last_error}` : ""}`,
     };
   if (problems.errors > 0) return { word: countsWord({ errors: problems.errors, warnings: 0 }), dot: "bg-destructive", note: "Its file has errors, so nothing starts it. Open settings to fix them." };
   if (a.worktree) {

@@ -16,10 +16,9 @@
  *
  * @module provider-caveman/server/journal
  */
-import { readdir, rm } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { link, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import * as path from "node:path";
-
-import { DiskDurableStore, durableConversationCheckpoint, durableRunSummary } from "@caveman-ai/agent/durable";
 
 import { messagesSha, readHarnessCheckpoint, writeHarnessCheckpoint, type HarnessCheckpoint } from "./harness.ts";
 
@@ -45,33 +44,67 @@ const parsed = (line: string): Record<string, unknown> | undefined => {
   }
 };
 
+// The published SDK no longer exports its classic durable store. Only moves
+// import these lines now. New runs use the harness checkpoint above.
+function classicFile(root: string, runId: string): string {
+  if (!/^[A-Za-z0-9_-]{1,120}$/.test(runId)) throw new Error("Invalid journal run id");
+  return path.join(root, `${runId}.jsonl`);
+}
+
+async function readClassic(root: string, runId: string): Promise<ReadonlyArray<string>> {
+  const linesOf = async (file: string) => (await readFile(file, "utf8")).split(/\r?\n/).filter(Boolean);
+  try {
+    return await linesOf(classicFile(root, runId));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  // Older stores used a directory beginning with the run id. Verify the
+  // recorded id as well so one run cannot read another with the same prefix.
+  for (const dir of await readdir(root, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+    return [];
+  })) {
+    if (!dir.isDirectory() || !dir.name.startsWith(runId)) continue;
+    const folder = path.join(root, dir.name);
+    for (const file of await readdir(folder, { withFileTypes: true })) {
+      if (!file.isFile() || !file.name.endsWith(".jsonl")) continue;
+      const lines = await linesOf(path.join(folder, file.name));
+      const first = parsed(lines[0] ?? "");
+      if (first?.type === "run_started" && first.runId === runId) return lines;
+    }
+  }
+  return [];
+}
+
 /**
  * The conversation a classic run left: its result, or where it started if it never finished. Undefined when the run
  * has no journal here or no conversation in it; a tampered or torn checkpoint never becomes a conversation (its
  * digest is recomputed).
  */
 export async function classicRunMessages(stateDir: string, runId: string): Promise<ReadonlyArray<unknown> | undefined> {
-  const lines = await new DiskDurableStore(cavemanJournalRoot(stateDir)).load(runId);
+  const lines = await readClassic(cavemanJournalRoot(stateDir), runId);
   if (lines.length === 0) return undefined;
   let base: unknown;
   let terminal: unknown;
+  let completed = false;
   for (const line of lines) {
     const event = parsed(line);
     if (event?.type === "run_started") base = event.conversation;
-    if (event?.type === "run_completed") terminal = event.conversation;
+    if (event?.type === "run_completed") {
+      terminal = event.conversation;
+      completed = true;
+    }
   }
-  const status = durableRunSummary(lines).status;
-  const chosen = record(status === "completed" ? terminal : status === "failed" ? (terminal ?? base) : base);
+  const chosen = record(completed ? terminal : base);
   if (chosen === undefined || typeof chosen.sessionId !== "string" || !Array.isArray(chosen.messages)) return undefined;
-  const checkpoint = durableConversationCheckpoint(chosen.sessionId, chosen.messages);
-  return checkpoint.messagesSha256 === chosen.messagesSha256 ? checkpoint.messages : undefined;
+  return messagesSha(chosen.messages) === chosen.messagesSha256 ? chosen.messages : undefined;
 }
 
 /** A run's journal lines for a move: a harness run's checkpoint as one line, else a classic run's lines; empty when it has none here. */
 export async function readCavemanRun(stateDir: string, runId: string): Promise<ReadonlyArray<string>> {
   const checkpoint = await readHarnessCheckpoint(cavemanHarnessRoot(stateDir), runId);
   if (checkpoint !== undefined) return [JSON.stringify({ type: HARNESS_LINE, conversation: checkpoint })];
-  return new DiskDurableStore(cavemanJournalRoot(stateDir)).load(runId);
+  return readClassic(cavemanJournalRoot(stateDir), runId);
 }
 
 /** Whether a run's lines carry its conversation: a harness checkpoint, or a classic run that journaled its start. */
@@ -94,10 +127,20 @@ export async function writeCavemanRun(stateDir: string, runId: string, lines: Re
     await writeHarnessCheckpoint(dir, { runId, model: String(checkpoint.model ?? ""), loadout: String(checkpoint.loadout ?? ""), messages: checkpoint.messages });
     return;
   }
-  const store = new DiskDurableStore(cavemanJournalRoot(stateDir));
-  if ((await store.load(runId)).length > 0) return;
-  await store.append(runId, `${lines.join("\n")}\n`);
-  await store.close(runId);
+  const root = cavemanJournalRoot(stateDir);
+  const file = classicFile(root, runId);
+  if ((await readClassic(root, runId)).length > 0) return;
+  await mkdir(root, { recursive: true, mode: 0o700 });
+  const temp = `${file}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temp, `${lines.join("\n")}\n`, { flag: "wx", mode: 0o600 });
+    // Publish the complete file once, even for concurrent imports.
+    await link(temp, file).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "EEXIST") throw error;
+    });
+  } finally {
+    await rm(temp, { force: true });
+  }
 }
 
 /**
@@ -114,7 +157,7 @@ export async function forgetCavemanThreads(
   if (input.forget.size === 0) return;
   const journalRoot = cavemanJournalRoot(stateDir);
   for (const name of await entries(journalRoot)) {
-    const ids = leadingIds(name);
+    const ids = leadingIds(name.replace(/\.jsonl$/, ""));
     if (ids.some((id) => input.forget.has(id)) && !ids.some((id) => input.keep.has(id))) {
       await rm(path.join(journalRoot, name), { recursive: true, force: true });
     }

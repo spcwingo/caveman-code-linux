@@ -3,7 +3,7 @@
 // the two cannot drift. Types only, with no Electron or Node imports: the web client imports it as `import type`
 // (package.json "exports" ./bridge), and nothing here may reach a bundle.
 //
-// Every member is always present in the desktop app. Only `notch` is absent (a Mac's only). The page's own browser has no
+// The `notch` feed drives the macOS notch and Linux tray. The page's own browser has no
 // `window.cavemanDesktop` at all, so code checks the bridge, not its members.
 
 import type { BugReportPrepared, BugReportRecord } from "@caveman-app/session-protocol";
@@ -53,8 +53,10 @@ export interface AttachedRuntime {
 export interface CliStatus {
   readonly launcher: string | null;
   readonly onPath: boolean;
-  /** The link on PATH (macOS), or the launcher's folder that goes on the user's PATH (Windows). */
+  /** The link on PATH (macOS and Linux), or the launcher's folder that goes on the user's PATH (Windows). */
   readonly link: string;
+  /** Linux desktops may launch with ~/.local/bin missing from PATH. */
+  readonly pathMissing?: boolean;
   /** Absent from desktop builds before Windows: a link. */
   readonly via?: "link" | "user-path";
   readonly conflict: boolean;
@@ -90,6 +92,8 @@ export interface DesktopUpdates {
 export interface DesktopCli {
   status(): Promise<CliStatus | null>;
   install(): Promise<CliStatus | null>;
+  /** Linux only. Removes the user-local symlink. */
+  remove?(): Promise<CliStatus | null>;
 }
 
 /** The global capture shortcut (src/capture.ts): what is bound, and whether macOS let us have it. */
@@ -118,11 +122,11 @@ export interface DesktopPower {
 
 /** The image viewer's way out of the app (src/media.ts): PNG bytes the shell checks and re-encodes. */
 export interface DesktopMedia {
-  /** macOS has a share menu; elsewhere the viewer offers no Share. */
+  /** A macOS share menu or a Linux email draft. */
   readonly canShare: boolean;
   /** Opens the image in the system's viewer (Preview on macOS). */
   open(name: string, png: ArrayBuffer): Promise<void>;
-  /** The system share menu, at the pointer. */
+  /** Opens the share menu or an email draft with the image attached. */
   share(name: string, png: ArrayBuffer): Promise<void>;
   /** A web image's bytes, read by the shell outside the page's CORS and CSP; null on a network failure. */
   read(url: string): Promise<{
@@ -201,7 +205,7 @@ export interface CavemanDesktop {
   telemetry: DesktopTelemetry;
   crashReports: DesktopCrashReports;
   bugReport: DesktopBugReport;
-  /** The notch at the top of the screen (src/notch.ts), a Mac's only: what it shows, or null to put it away, and what was done on it. Returns the unsubscribe. */
+  /** The macOS notch or Linux tray. Receives what to show (null to hide) and reports actions. Returns the unsubscribe. */
   notch?: { feed(state: unknown): void; onAction(handler: (action: unknown) => void): () => void };
   /** The side panel's local browser renders a <webview> in this partition (src/browser.ts). */
   browser: {

@@ -323,12 +323,14 @@ describe("the capture shortcut", () => {
     expect(acceleratorFrom(press("Space", { ctrlKey: true, altKey: true }), false)).toBe("Control+Alt+Space");
     expect(acceleratorFrom(press("KeyK", { metaKey: true, shiftKey: true }), false)).toBe("Shift+Super+K");
   });
-  it("shows it the way a Mac does, and the way Windows does", () => {
-    expect(formatAccelerator(DEFAULT_CAPTURE_SHORTCUT, true)).toBe("⌃⌥Space");
-    expect(formatAccelerator("Shift+Command+K", true)).toBe("⇧⌘K");
-    expect(formatAccelerator(DEFAULT_CAPTURE_SHORTCUT, false)).toBe("Ctrl+Alt+Space");
-    expect(formatAccelerator("Shift+Super+K", false)).toBe("Shift+Win+K");
-    expect(formatAccelerator("CommandOrControl+Shift+Space", false)).toBe("Ctrl+Shift+Space");
+  it("uses the platform's name for the capture keys", () => {
+    expect(formatAccelerator(DEFAULT_CAPTURE_SHORTCUT, "mac")).toBe("⌃⌥Space");
+    expect(formatAccelerator("Shift+Command+K", "mac")).toBe("⇧⌘K");
+    expect(formatAccelerator(DEFAULT_CAPTURE_SHORTCUT, "windows")).toBe("Ctrl+Alt+Space");
+    expect(formatAccelerator("Shift+Super+K", "windows")).toBe("Shift+Win+K");
+    expect(formatAccelerator("CommandOrControl+Shift+Space", "windows")).toBe("Ctrl+Shift+Space");
+    expect(formatAccelerator("Shift+Super+K", "linux")).toBe("Shift+Super+K");
+    expect(formatAccelerator(DEFAULT_CAPTURE_SHORTCUT, "linux")).toBe("Ctrl+Alt+Space");
   });
 });
 

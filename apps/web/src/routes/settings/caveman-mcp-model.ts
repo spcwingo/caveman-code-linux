@@ -14,13 +14,13 @@ export const LEVELS: ReadonlyArray<{ readonly value: OutsideAgentLevel; readonly
     line: "Starts and steers its own chats. They can read any file you can and run commands you already allowed; other commands and every edit wait for you.",
     icon: "secret",
   },
-  { value: "full", label: "Full access", line: "Lets this agent run commands on this Mac as you.", icon: "unlocked" },
+  { value: "full", label: "Full access", line: "Lets this agent run commands on this computer as you.", icon: "unlocked" },
 ];
 
 export const levelOf = (value: OutsideAgentLevel) => LEVELS.find((l) => l.value === value) ?? LEVELS[1]!;
 
 /** A level is kept per name, so every client that connects under it shares it (spec §2.6). */
-export const levelScope = (name: string): string => `Applies to every ${name} on this Mac.`;
+export const levelScope = (name: string): string => `Applies to every ${name} on this computer.`;
 
 /** One argument as a POSIX shell reads it back: bare when it is plain, else in single quotes. */
 export function shellQuote(arg: string): string {
@@ -132,7 +132,7 @@ export function installRows(
     if (manual.id === "any" || clients === undefined) return { ...base, state: "manual", line: manual.where ?? "" };
     if (known?.installed) return { ...base, state: "installed", line: INSTALLS[manual.id].at };
     if (known?.found) return { ...base, state: "ready", line: INSTALLS[manual.id].adds };
-    return { ...base, state: "manual", line: manual.id === "grok" ? `Not found on this Mac. ${GROK_READS_CLAUDE}` : "Not found on this Mac." };
+    return { ...base, state: "manual", line: manual.id === "grok" ? `Not found on this computer. ${GROK_READS_CLAUDE}` : "Not found on this computer." };
   });
 }
 

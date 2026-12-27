@@ -4,10 +4,11 @@
 // the page sends PNG bytes instead. They are decoded and encoded again as PNG
 // before they touch the disk, under a name of ours: a page can never write a
 // file of its choosing and have the shell open it.
-import { randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { app, BrowserWindow, nativeImage, ShareMenu, shell, type IpcMainInvokeEvent } from "electron";
+import { linuxExecutable } from "./linux.ts";
 
 /** A full-page capture as PNG is a few MB; this only stops a runaway page. */
 export const MAX_PICTURE_BYTES = 64 << 20;
@@ -49,10 +50,10 @@ function writePicture(name: unknown, png: unknown): { file: string } | { error: 
   const image = nativeImage.createFromBuffer(bytes);
   if (image.isEmpty()) return { error: "That isn't an image the app can open." };
   // A folder per picture keeps the person's file name (Preview's title) without two clashing.
-  const dir = join(app.getPath("temp"), "caveman-code-images", randomUUID());
-  mkdirSync(dir, { recursive: true });
+  // Linux's temp directory is shared. Create a private directory for each attachment.
+  const dir = mkdtempSync(join(app.getPath("temp"), "caveman-code-image-"));
   const file = join(dir, `${pictureStem(name)}.png`);
-  writeFileSync(file, image.toPNG());
+  writeFileSync(file, image.toPNG(), { mode: 0o600 });
   return { file };
 }
 
@@ -102,13 +103,21 @@ export async function readWebMedia(url: unknown, fetch: (url: string, init: Requ
   }
 }
 
-/** The macOS share menu at the pointer, for the window that asked. Resolves to an error message, or null. */
-export function sharePicture(event: IpcMainInvokeEvent, name: unknown, png: unknown): string | null {
-  if (process.platform !== "darwin") return "Sharing needs macOS.";
+/** Show the macOS share menu or prepare an unsent draft in the Linux desktop's mail client. */
+export async function sharePicture(event: IpcMainInvokeEvent, name: unknown, png: unknown): Promise<string | null> {
+  const email = process.platform === "linux" && linuxExecutable(["xdg-email"]);
+  if (!email && process.platform !== "darwin") return "Sharing is unavailable on this desktop.";
   const win = BrowserWindow.fromWebContents(event.sender);
   if (!win) return "No window to share from.";
   const written = writePicture(name, png);
   if ("error" in written) return written.error;
+  if (email) {
+    return new Promise((resolve) =>
+      execFile(email, ["--attach", written.file], (error) =>
+        resolve(error ? "Could not open your email app. Check your default mail client." : null),
+      ),
+    );
+  }
   new ShareMenu({ filePaths: [written.file] }).popup({ window: win });
   return null;
 }

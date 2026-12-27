@@ -1,5 +1,5 @@
-// Computer use on this Mac: whether agents can use its apps, and the two macOS
-// permissions that takes (computer.access). Settings > Computer use and the
+// Computer use on this computer: whether agents can use apps and capture
+// windows (computer.access). Settings > Computer use and the
 // Computer tab read it; while a permission is missing and the view is on
 // screen it is read again every POLL_MS, so granting one in System Settings
 // flips the view without a reload. The guide opens System Settings at the first
@@ -21,14 +21,23 @@ const UNSERVED: ComputerAccess = { supported: false, accessibility: "unknown", s
 
 export type PermissionKey = "accessibility" | "screen_recording";
 
-/** The permissions, in the order System Settings asks for them, and what each lets happen. */
-export const PERMISSIONS: ReadonlyArray<{ readonly key: PermissionKey; readonly label: string; readonly description: string }> = [
+type Permissions = ReadonlyArray<{ readonly key: PermissionKey; readonly label: string; readonly description: string }>;
+const MAC_PERMISSIONS: Permissions = [
   { key: "accessibility", label: "Accessibility", description: "Lets agents use apps." },
   { key: "screen_recording", label: "Screen Recording", description: "Lets you see app windows here, and agents take screenshots." },
 ];
 
+/** The runtime can be on a different OS than the browser that shows its settings. */
+export function permissionsFor(access: ComputerAccess): Permissions {
+  if (access.platform !== "linux") return MAC_PERMISSIONS;
+  return [
+    { key: "accessibility", label: "Accessibility (AT-SPI)", description: allowed(access, "accessibility") ? "Agents can use apps that support AT-SPI." : "Enable desktop accessibility and check that the AT-SPI service is running." },
+    { key: "screen_recording", label: "Window capture", description: allowed(access, "screen_recording") ? "Shows app windows here and lets agents take screenshots." : "Wayland can restrict screenshots. Apps that support AT-SPI can still be used without them." },
+  ];
+}
+
 export const allowed = (access: ComputerAccess, key: PermissionKey): boolean => access[key] === "granted";
-export const missingAny = (access: ComputerAccess): boolean => PERMISSIONS.some((p) => !allowed(access, p.key));
+export const missingAny = (access: ComputerAccess): boolean => !allowed(access, "accessibility") || !allowed(access, "screen_recording");
 
 const onVisibility = (cb: () => void) => {
   document.addEventListener("visibilitychange", cb);
@@ -95,7 +104,10 @@ export function useComputerAccess(active: boolean): ComputerAccessState {
     };
   }, [client, connection, tick, watching]);
 
-  const waiting = watching && access?.supported === true && missingAny(access);
+  // A Linux compositor may never permit capture. Check again on demand rather
+  // than polling a permanent limitation while the settings page is open.
+  const linux = access?.platform === "linux";
+  const waiting = watching && !linux && access?.supported === true && missingAny(access);
   useEffect(() => {
     if (!waiting) return;
     const timer = setTimeout(() => setTick((n) => n + 1), POLL_MS);
@@ -104,6 +116,7 @@ export function useComputerAccess(active: boolean): ComputerAccessState {
 
   const [saidAdded, setSaidAdded] = useState(false);
   const guide = useCallback(() => {
+    if (linux) return;
     // The desktop app's own guide: a panel over System Settings that walks both permissions.
     const shell = window.cavemanDesktop?.computerGuide;
     if (shell) {
@@ -128,14 +141,14 @@ export function useComputerAccess(active: boolean): ComputerAccessState {
         setGuideError(reason === "forbidden" ? "Open Caveman Code on this Mac to change its permissions." : message(e));
       },
     );
-  }, [client]);
+  }, [client, linux]);
 
   const retry = useCallback(() => setTick((n) => n + 1), []);
   const added = useCallback(() => {
     setSaidAdded(true);
     setTick((n) => n + 1);
   }, []);
-  const shell = window.cavemanDesktop?.computerGuide;
-  const awaitsReopen = saidAdded && access?.supported === true && access.accessibility === "granted" && access.screen_recording !== "granted";
+  const shell = linux ? undefined : window.cavemanDesktop?.computerGuide;
+  const awaitsReopen = !linux && saidAdded && access?.supported === true && access.accessibility === "granted" && access.screen_recording !== "granted";
   return { access, error, retry, guide, guiding, guided, guideError, added, awaitsReopen, reopen: shell?.reopen ? () => shell.reopen!() : undefined };
 }

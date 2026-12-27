@@ -179,7 +179,7 @@ test("a window with no Mac behind it offers no sign-in that would be refused: it
   expect(calls).toEqual([]);
 });
 
-test("a browser window starts no sign-in: its line says the Mac app connects it, and No Mac? leads to where a token is pasted", async () => {
+test("a browser window starts no sign-in: its line says the Mac app connects it, and No desktop app? leads to where a token is pasted", async () => {
   const calls: string[] = [];
   const chat = {
     on: () => () => undefined,
@@ -233,7 +233,7 @@ test("a browser window starts no sign-in: its line says the Mac app connects it,
   };
   page = await mount(card(cloudChat));
   await settle();
-  expect(page.container.textContent).toBe(`${MISSING} Connect from the desktop app.No Mac?`);
+  expect(page.container.textContent).toBe(`${MISSING} Connect from the desktop app.No desktop app?`);
   expect(page.container.querySelector("a")?.getAttribute("href")).toBe("/settings/models");
   expect(buttons(page.container)).toEqual([]);
   await page.unmount();
@@ -313,10 +313,10 @@ test("what is missing is said in one line with what happens next: expired, used 
   expect(need("claude-agent", [plan({ status: "used_up" })]).line).toBe("Claude plan used up.");
   expect(need("claude-agent", [plan({ off: true })])).toEqual({
     kind: "admin_off",
-    line: "Your admin turned Claude plans off. Add an Anthropic key, or run this chat on your Mac.",
+    line: "Your admin turned Claude plans off. Add an Anthropic key, or run this chat on your computer.",
   });
   expect(need("codex", [plan({ kind: "chatgpt_plan", off: true }, "ChatGPT plan")]).line).toBe(
-    "Your admin turned ChatGPT plans off. Add an OpenAI key, or run this chat on your Mac.",
+    "Your admin turned ChatGPT plans off. Add an OpenAI key, or run this chat on your computer.",
   );
   // Never the agent's other name, never where a person cannot go.
   for (const id of ["claude-agent", "codex"])

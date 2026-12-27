@@ -20,7 +20,7 @@ import type { Artifact } from "../../state/transcript-model.ts";
 import type { AnnotateMedia } from "../annotate/Annotator.tsx";
 import { LazyAnnotator } from "../annotate/LazyAnnotator.tsx";
 import { fileBox, watchFileBoxes } from "../compose-event.ts";
-import { canShare, copyImage, downloadImage, markable, openImage, openLabel, prepare, shareImage, type ImageTarget } from "./actions.ts";
+import { canShare, copyImage, downloadImage, markable, openImage, openLabel, prepare, shareImage, shareLabel, type ImageTarget } from "./actions.ts";
 
 export type ImageArtifact = Extract<Artifact, { kind: "image" | "browser" }>;
 export const isImage = (a: Artifact): a is ImageArtifact => a.kind === "image" || a.kind === "browser";
@@ -570,7 +570,7 @@ function ViewerActions({ target }: { target: ImageTarget }) {
         {done === "copied" ? <Icon icon={Tick02Icon} className="text-success" /> : <Icon icon={Copy01Icon} />}
       </ViewerButton>
       {sharing ? (
-        <ViewerButton label="Share" disabled={busy} onClick={() => run("shared", () => shareImage(client, target))}>
+        <ViewerButton label={shareLabel()} disabled={busy} onClick={() => run("shared", () => shareImage(client, target))}>
           <Icon icon={Share03Icon} />
         </ViewerButton>
       ) : null}

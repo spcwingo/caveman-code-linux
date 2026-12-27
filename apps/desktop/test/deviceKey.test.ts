@@ -1,11 +1,12 @@
-import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 
 import { deviceIdOf, helloPayload, newDeviceKeyPair, signStatement, toBase64url, verifyDeviceSignature, verifyStatement, webCryptoDeviceKey } from "@caveman-app/session-protocol/devices";
 
-import { DesktopDeviceKey, type SealedStorage } from "../src/deviceKey.ts";
+import { DesktopAgentsKey } from "../src/agentsKey.ts";
+import { DesktopDeviceKey, desktopKeyStorage, type SealedStorage } from "../src/deviceKey.ts";
 
 /** A stand-in keychain: reversible, but never the plain text on disk. */
 const keychain = (available = true): SealedStorage & { sealed: number } => {
@@ -20,6 +21,38 @@ const keychain = (available = true): SealedStorage & { sealed: number } => {
   };
   return storage;
 };
+
+test("Linux never creates a device or agents key with the basic password store, even through sign alone", () => {
+  const dir = mkdtempSync(join(tmpdir(), "caveman-no-keyring-"));
+  for (const backend of ["basic_text", "unknown"]) {
+    const storage = desktopKeyStorage({ ...keychain(), getSelectedStorageBackend: () => backend }, "linux");
+    const device = new DesktopDeviceKey(join(dir, "device"), storage, "Laptop");
+    expect(device.available()).toBe(false);
+    expect(() => device.describe()).toThrow(/keyring/);
+    expect(() => device.sign(new TextEncoder().encode("caveman-device-v1\nanything"))).toThrow(/keyring/);
+    expect(new DesktopAgentsKey(join(dir, "agents"), storage).pem()).toBeUndefined();
+    expect(existsSync(join(dir, "device")) || existsSync(join(dir, "agents"))).toBe(false);
+  }
+});
+
+test("Linux uses the desktop keyring once available and preserves the sealed keys across a keyless launch", () => {
+  const dir = mkdtempSync(join(tmpdir(), "caveman-keyring-"));
+  let backend = "gnome_libsecret";
+  const storage = desktopKeyStorage({ ...keychain(), getSelectedStorageBackend: () => backend }, "linux");
+  const device = () => new DesktopDeviceKey(join(dir, "device"), storage, "Laptop");
+  const agents = () => new DesktopAgentsKey(join(dir, "agents"), storage);
+  const key = device().describe();
+  const pem = agents().pem();
+  expect(pem).toContain("PRIVATE KEY");
+  backend = "basic_text";
+  expect(device().available()).toBe(false);
+  expect(agents().pem()).toBeUndefined();
+  backend = "gnome_libsecret";
+  expect(device().describe()).toEqual(key);
+  expect(agents().pem()).toBe(pem);
+  for (backend of ["kwallet", "kwallet5", "kwallet6"]) expect(device().available()).toBe(true);
+  expect(desktopKeyStorage({ ...keychain(false), getSelectedStorageBackend: () => backend }, "linux").isEncryptionAvailable()).toBe(false);
+});
 
 test("the desktop's device key is made once, sealed on disk, and signs device approvals a Mac can check", async () => {
   const file = join(mkdtempSync(join(tmpdir(), "caveman-device-key-")), "device-key.bin");

@@ -28,17 +28,17 @@ export function createCloseRouter(closeWindow: () => void) {
   };
 }
 
-/** The ⌘W chord (Ctrl+W off macOS), with no other modifier. */
+/** The ⌘W chord (Ctrl+W off Linux), with no other modifier. */
 export function isCloseChord(
   input: { type: string; key: string; meta: boolean; control: boolean; alt: boolean; shift: boolean },
   platform: NodeJS.Platform,
 ): boolean {
-  const primary = platform === "darwin" ? input.meta && !input.control : input.control && !input.meta;
+  const primary = input.control && !input.meta;
   return input.type === "keyDown" && primary && !input.alt && !input.shift && input.key.toLowerCase() === "w";
 }
 
 /**
- * What closing the main window does. macOS keeps the app and its runtime running with no window; the window only
+ * What closing the main window does. Linux keeps the app and its runtime running with no window; the window only
  * hides, so its page keeps posting notices and badging the Dock, and comes back as it was. Elsewhere closing it quits
  * the app: through the app's quit, which asks first while chats work and keeps the window on Cancel (the hidden
  * capture window would otherwise keep a windowless app running). It closes for real once the app quits (or the
@@ -46,7 +46,7 @@ export function isCloseChord(
  */
 export function windowCloseAction(state: { platform: NodeJS.Platform; quitting: boolean; smoke: boolean; fullScreen: boolean }): "close" | "hide" | "leave-full-screen" | "quit" {
   if (state.quitting || state.smoke) return "close";
-  if (state.platform !== "darwin") return "quit";
+  if (state.platform !== "linux") return "quit";
   // Hiding a full-screen window would leave its empty Space behind: leave full screen, then hide.
   return state.fullScreen ? "leave-full-screen" : "hide";
 }

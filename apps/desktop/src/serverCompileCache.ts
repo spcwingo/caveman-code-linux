@@ -11,7 +11,7 @@
 // are. Node replaces a stale entry by renaming a new file over the link, so nothing writes into the signed app. The
 // runtime's own enableCompileCache (bin.ts) then finds the cache on, and its flush writes only what was missing.
 //
-// macOS only: Node's compile cache stays off on Windows, where its synchronous writes slowed the runtime's start by
+// macOS and Linux: Node's compile cache stays off on Windows, where its synchronous writes slowed the runtime's start by
 // seconds, so Windows builds get no prepared cache and no preload.
 import {
   copyFileSync,
@@ -26,7 +26,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import * as NodeModule from "node:module";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { cachedDataVersionTag } from "node:v8";
@@ -167,7 +167,11 @@ if (
 } else if (isMainThread && process.platform !== "win32" && isRuntimeEntry(process.argv[1])) {
   // Preloaded (--import) by the runtime's own Node for its bin.mjs: never for another script started with the same
   // flags (a fork inherits them), or for its workers.
-  enablePreparedCache(here, join(tmpdir(), "caveman-code", "compile-cache", "prepared"));
+  // Match runtime/src/bin.ts. A fresh AppImage mount path on every start would leave stale links.
+  if (process.platform !== "linux" || !process.env.APPIMAGE) {
+    const root = process.platform === "linux" ? process.env.XDG_CACHE_HOME || join(homedir(), ".cache") : tmpdir();
+    enablePreparedCache(here, join(root, "caveman-code", "compile-cache", "prepared"));
+  }
 }
 
 function isRuntimeEntry(entry: string | undefined): boolean {

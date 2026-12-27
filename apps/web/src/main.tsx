@@ -21,7 +21,7 @@ import "./styles.css";
 
 // html[data-desktop]: the macOS desktop window is translucent behind the shell (styles.css); Windows' is solid.
 if (window.cavemanDesktop && IS_MAC) document.documentElement.dataset.desktop = "";
-// html[data-wco]: Windows draws the window's caption buttons over the title band (styles.css), except in full screen.
+// html[data-wco]: Linux and Windows draw caption buttons over the title band (styles.css), except in full screen.
 const captionButtons = (navigator as Navigator & { windowControlsOverlay?: EventTarget & { readonly visible: boolean } }).windowControlsOverlay;
 if (window.cavemanDesktop && captionButtons) {
   const follow = () => document.documentElement.toggleAttribute("data-wco", captionButtons.visible);

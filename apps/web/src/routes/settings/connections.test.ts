@@ -665,7 +665,7 @@ function cloudOf(start: ReadonlyArray<CloudConnection>) {
 }
 const THERE = { everywhere: "manage", no_sign_in_here: true } as const;
 
-test("with no Mac app behind the page: the Mac app is where a plan is connected, and the token is asked only under No Mac?", async () => {
+test("with no Mac app behind the page: the Mac app is where a plan is connected, and the token is asked only under No desktop app?", async () => {
   const rt = runtime();
   const cloud = cloudOf([]);
   const closed = await show(
@@ -684,8 +684,8 @@ test("with no Mac app behind the page: the Mac app is where a plan is connected,
   );
   expect(text(body)).toContain("Claude planConnect from the desktop app");
   expect(body.querySelector("input")).toBeNull();
-  expect(buttons(body)).toEqual(["No Mac?"]);
-  await click(button(body, "No Mac?"));
+  expect(buttons(body)).toEqual(["No desktop app?"]);
+  await click(button(body, "No desktop app?"));
   expect(text(body)).toContain("Run claude setup-token on any computer and paste the token here.");
   expect(body.querySelector("code")?.textContent).toBe("claude setup-token");
   const field = body.querySelector('input[aria-label="Claude plan token"]') as HTMLInputElement;
@@ -711,7 +711,7 @@ test("a token Cloud refuses is said in Cloud's words, and the field is empty aga
     runtime().value,
     cloud.api,
   );
-  await click(button(body, "No Mac?"));
+  await click(button(body, "No desktop app?"));
   const field = body.querySelector('input[aria-label="Claude plan token"]') as HTMLInputElement;
   await type(field, "the-pasted-token");
   await submit(field);

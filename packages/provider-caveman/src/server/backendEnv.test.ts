@@ -1,8 +1,6 @@
 /**
- * BackendEnv (the harness's ExecEnv over the runtime's ExecutionBackend) against real backends, no mocks: the SDK's
- * localExecutionBackend in a temp dir, and the SDK's httpExecutionBackend against a small local server that speaks the
- * backend HTTP contract (execution-backend.js) by running the same local backend. Then a real HarnessSession from the
- * vendored harness on the app's Claude loadout, its tools running through a BackendEnv, with only the model scripted.
+ * Exercise BackendEnv with real processes and files, both directly and through a loopback HTTP server.
+ * Then run a real HarnessSession on the app's Claude loadout with only the model scripted.
  *
  * What BackendEnv cannot do that LocalEnv does (the backend has no streaming and no background processes) is asserted
  * as such: a yield returns no output so far, the whole output comes when the call ends.
@@ -27,18 +25,15 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, it } from "vitest";
 
 import type * as Harness from "@caveman-ai/harness";
-import {
-  httpExecutionBackend,
-  localExecutionBackend,
-  type ExecutionBackend,
-} from "@caveman-ai/agent/execution-backend";
-import { fauxModel, scriptedStream } from "@caveman-ai/agent/testing";
+import type { ExecutionBackend } from "./execution.ts";
+import { httpExecutionBackend, localExecutionBackend } from "./backendFixtures.ts";
+import { fauxModel, scriptedStream } from "../testing.ts";
 
 import { BackendEnv } from "./backendEnv.ts";
 
 const text = (data: Uint8Array) => Buffer.from(data).toString("utf8");
 
-/** The backend HTTP contract (execution-backend.js's header) served by the SDK's local backend: /exec, /cancel, /read, /write. */
+/** Serve /exec, /cancel, /read and /write through the local backend. */
 async function httpBackendServer(
   token: string,
 ): Promise<{ readonly url: string; readonly server: Server; readonly calls: string[] }> {

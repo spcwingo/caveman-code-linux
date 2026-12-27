@@ -1,0 +1,122 @@
+# Build natively on each architecture so Electron and the runtime's native modules agree.
+# Callers handle publishing. Only a release build can upload source maps.
+name: Linux desktop
+
+on:
+  workflow_call:
+    inputs:
+      sha:
+        type: string
+        required: true
+      version:
+        type: string
+        required: true
+      nightly:
+        type: boolean
+        default: false
+      publish:
+        type: boolean
+        default: false
+    secrets:
+      SENTRY_AUTH_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Linux ${{ matrix.arch }}
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+            manifest: latest-linux.yml
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            manifest: latest-linux-arm64.yml
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      ARCH: ${{ matrix.arch }}
+      CAVEMAN_APP_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      - name: Install Linux packaging and desktop dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends apparmor dbus-x11 dpkg fakeroot libasound2t64 libgbm1 libgtk-3-0t64 libnss3 openbox xauth xvfb
+      - uses: ./.github/actions/setup
+      - name: Check the build host
+        run: test "$(node -p process.arch)" = "$ARCH"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: inputs.nightly
+        with:
+          name: nightly-notes
+          path: ${{ runner.temp }}/notes
+      - name: Build the AppImage and Debian package
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ inputs.publish }}
+          CAVEMAN_CRASH_DSN: ${{ inputs.publish && vars.CAVEMAN_CRASH_DSN || '' }}
+          SENTRY_AUTH_TOKEN: ${{ inputs.publish && secrets.SENTRY_AUTH_TOKEN || '' }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+        run: |
+          if [ -f "$RUNNER_TEMP/notes/nightly-notes.md" ]; then
+            export CAVEMAN_RELEASE_NOTES_FILE="$RUNNER_TEMP/notes/nightly-notes.md"
+          fi
+          if [ "$PUBLISH" = true ]; then
+            node apps/desktop/scripts/package.mjs --release
+          else
+            node apps/desktop/scripts/package.mjs
+          fi
+      - name: Smoke the packaged desktop with the Chromium sandbox
+        env:
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          if [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ]; then
+            # Match only this build's executable, like the profile installed by the .deb.
+            app=$(realpath apps/desktop/release/linux*-unpacked/caveman-code-desktop)
+            profile="$RUNNER_TEMP/caveman-code-smoke"
+            cat > "$profile" <<EOF
+          abi <abi/4.0>,
+          include <tunables/global>
+          profile caveman-code-smoke "$app" flags=(unconfined) {
+            userns,
+          }
+          EOF
+            sudo apparmor_parser -r "$profile"
+            trap 'sudo apparmor_parser -R "$profile"' EXIT
+          fi
+          xvfb-run -a dbus-run-session -- bash -c 'openbox & node apps/desktop/scripts/smoke-test.mjs --packaged'
+          # Only test builds honor the fixture's local telemetry and update endpoints.
+          if [ "$PUBLISH" = false ]; then
+            xvfb-run -a dbus-run-session -- bash -c 'openbox & node apps/desktop/scripts/first-run-e2e.mjs --packaged'
+          fi
+      - name: Check the feed, package architecture and portable CLI
+        working-directory: apps/desktop/release
+        env:
+          MANIFEST: ${{ matrix.manifest }}
+        run: |
+          name="Caveman-Code-${CAVEMAN_APP_VERSION#v}-$ARCH"
+          test "$(dpkg-deb -f "$name.deb" Architecture)" = "$(dpkg --print-architecture)"
+          for file in "$name.AppImage" "$name.deb"; do
+            grep -Fx "  - url: $file" "$MANIFEST"
+            grep -Fx "    sha512: $(openssl dgst -sha512 -binary "$file" | openssl base64 -A)" "$MANIFEST"
+          done
+          "./$name.AppImage" --appimage-extract-and-run --caveman-cli mcp --help
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: inputs.publish || inputs.nightly
+        with:
+          name: ${{ inputs.nightly && 'nightly' || 'desktop' }}-linux-${{ matrix.arch }}
+          compression-level: 0
+          path: |
+            apps/desktop/release/*.AppImage
+            apps/desktop/release/*.deb
+            apps/desktop/release/${{ matrix.manifest }}
+          if-no-files-found: error

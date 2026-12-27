@@ -1,10 +1,10 @@
 // Ported from T3 Code (MIT), apps/desktop/src/updates/updateChannels.ts and the channel helpers of
 // packages/shared/src/cliRelease.ts @ 67eebaca23, cut to two channels on public feeds.
 //
-// Stable reads https://download.caveman.so/code/{mac,win}, the feed scripts/package.mjs writes into
-// <resources>/app-update.yml. Nightly reads https://download.caveman.so/code/nightly/{mac,win}, the same
+// Stable reads https://download.caveman.so/code/{mac,win,linux}, the feed scripts/package.mjs writes into
+// <resources>/app-update.yml. Nightly reads https://download.caveman.so/code/nightly/{mac,win,linux}, the same
 // path with nightly/ before the platform, built from main by .github/workflows/desktop-nightly.yml as
-// <next>-nightly.<YYYYMMDD>.<run>. Each feed has its own latest-mac.yml / latest.yml, so electron-updater's
+// <next>-nightly.<YYYYMMDD>.<run>. Each feed has its own platform-specific latest manifest, so electron-updater's
 // own `channel` is never set (setting it also turns its downgrades on).
 //
 // Never older: an update must be newer than the running build and belong to the channel picked. A nightly
@@ -53,7 +53,15 @@ export const offerable = (version: string, appVersion: string, channel: UpdateCh
 export const appUpdateFeed = (yaml: string): string | undefined => {
   const provider = /^provider:\s*(\S+)\s*$/m.exec(yaml)?.[1];
   const url = /^url:\s*(\S+)\s*$/m.exec(yaml)?.[1];
-  return provider === "generic" && url && /^https?:\/\//.test(url) ? url : undefined;
+  const owner = /^owner:\s*(\S+)\s*$/m.exec(yaml)?.[1];
+  const repo = /^repo:\s*(\S+)\s*$/m.exec(yaml)?.[1];
+  if (provider === "generic" && url && /^https?:\/\//.test(url)) {
+    return url;
+  }
+  if (provider === "github" && owner && repo) {
+    return `https://github.com/${owner}/${repo}`;
+  }
+  return undefined;
 };
 
 /**

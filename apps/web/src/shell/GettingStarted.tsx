@@ -27,7 +27,7 @@ import { engineReady, enginesChecking } from "../state/engines.ts";
 import { cardFolded, cardSteps, hasConnection, readCardState, saveCardState, setupDone, SYNC_STEP, type CardState, type Progress } from "../state/getting-started.ts";
 import { useRuntimeClient, useRuntimeSelector, useWebWindow } from "../state/runtime.tsx";
 import { answerSyncAsk, openSyncAsk, useSyncAsk } from "../state/sync-ask.ts";
-import { canGetMacHere, DOWNLOAD_URL, macNext, macSteps, webSteps } from "../state/sync/web-window.ts";
+import { desktopHere, macNext, macSteps, webSteps } from "../state/sync/web-window.ts";
 import { Glyph } from "@caveman-app/ui/icons/Glyph";
 
 export function GettingStarted() {
@@ -143,7 +143,7 @@ function MacSteps() {
     setChosen(next);
   };
   // Off a Mac with no Mac of theirs: the web app's own steps. Cloud is asked about the plan only then.
-  const offMac = web !== null && web.mac.kind === "none" && !canGetMacHere();
+  const offMac = web !== null && web.mac.kind === "none" && desktopHere() === null;
   const free = useFree(offMac && web.window.kind === "app");
   if (!web || web.window.kind !== "app" || chosen === "hidden" || web.mac.kind === "ready") return null;
   const mac = web.mac;
@@ -166,20 +166,16 @@ function MacSteps() {
       </>
     );
   }
-  // The download is for a Mac. A browser on another computer (macNext offers it no download) never sees the "Get
-  // Caveman Code for Mac" step while it is still to do: a row that says Mac with nothing to press still offers a Mac
-  // download it cannot use, and the page says the desktop app is Mac only today. Once a Mac of theirs is signed in the
-  // step is done and shows ticked, as it is true wherever they read it.
-  const canDownload = macNext(mac)?.action?.kind === "download";
+  // Once a computer is signed in, the first step is done regardless of this browser's OS.
+  const action = macNext(mac)?.action;
   const steps = macSteps(mac)
-    .filter((s) => s.id !== "get" || s.done || canDownload)
+    .filter((s) => s.id !== "get" || s.done || action?.kind === "download")
     .map((s) => ({
       ...s,
       ...(s.done
         ? {}
-        : s.id === "get"
-          ? // Still to do and not filtered out above: this browser is on a Mac.
-            { go: () => void window.open(DOWNLOAD_URL, "_blank", "noopener"), goLabel: "Download Caveman Code for Mac" }
+        : s.id === "get" && action?.kind === "download"
+          ? { go: () => void window.open(action.url, "_blank", "noopener"), goLabel: desktopHere() === "mac" ? "Download Caveman Code for Mac" : action.label }
           : s.id === "allow" && mac.kind === "ask"
             ? // oxlint-disable-next-line react/hooks -- usePlace is the window's own method, not a React hook.
               { go: () => web.usePlace(mac.place), goLabel: `Connect to ${mac.name}` }
@@ -188,7 +184,7 @@ function MacSteps() {
     }));
   return (
     <ChecklistCard
-      title="Connect your Mac"
+      title={desktopHere() === "linux" ? "Connect your computer" : "Connect your Mac"}
       steps={steps}
       folded={chosen === "folded" || (chosen === null && isPhone())}
       onFold={(folded) => change(folded ? "folded" : "open")}
