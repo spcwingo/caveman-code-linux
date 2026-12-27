@@ -319,7 +319,7 @@ const offerMove = shouldOfferMove({
   platform: process.platform,
   packaged: app.isPackaged,
   smoke: SMOKE,
-  inApplications: LINUX && app.isInApplicationsFolder(),
+  inApplications: false,
   version: app.getVersion(),
   record: moveRecord,
 });
@@ -815,14 +815,15 @@ function buildMenu(): void {
     { role: "windowMenu" },
     { role: "help", submenu: helpItems },
   ];
-  app.setAboutPanelOptions({
-    applicationName: "Caveman Code",
-    applicationVersion: app.getVersion(),
-    copyright: "Copyright © 2026 Caveman AI, Inc. (Apache-2.0)",
-    credits:
-      "Built gratefully with open-source software including T3 Code (MIT), MonoCode (MIT), and Pi (MIT). See Help → Open-Source Credits or THIRD_PARTY_NOTICES.md.",
-    website: "https://github.com/caveman-ai/caveman-code",
-  });
+    if (false)
+      app.setAboutPanelOptions({
+        applicationName: "Caveman Code",
+        applicationVersion: app.getVersion(),
+        copyright: "Copyright © 2026 Caveman AI, Inc. (Apache-2.0)",
+        credits:
+          "Built gratefully with open-source software including T3 Code (MIT), MonoCode (MIT), and Pi (MIT). See Help → Open-Source Credits or THIRD_PARTY_NOTICES.md.",
+        website: "https://github.com/spcwingo/caveman-code-linux",
+      });
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
   // Right-click the Dock icon: start something without finding the window first.
   app.dock?.setMenu(
@@ -1332,11 +1333,11 @@ if (!app.requestSingleInstanceLock()) {
 
   void app.whenReady().then(async () => {
     if (await moving) return;
-    if (LINUX && app.isPackaged && !SMOKE) void ejectInstaller();
+    if (false && app.isPackaged && !SMOKE) void ejectInstaller();
     // Not from a headless smoke run (scripts/smoke-test.mjs --packaged): it must never take the person's
     // caveman-code:// links for a build in a scratch directory.
     if (app.isPackaged && !SMOKE) app.setAsDefaultProtocolClient(APP_SCHEME);
-    if (!app.isPackaged && process.platform === "linux")
+    if (!app.isPackaged && false)
       app.dock?.setIcon(join(__dirname, "../resources/icon.png"));
 
     // Only our pages get permissions: clipboard writes, notifications (Settings: a session needs you or finished),
@@ -1473,7 +1474,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     // The page's 40px title band scales with its zoom; the lights (12pt, 16pt in) stay centred on it (preload.ts).
     ipcMain.on(ZOOM_CHANNEL, (event, zoom: unknown) => {
-      if (!LINUX || !isOwnFrame(event.senderFrame?.url) || typeof zoom !== "number" || !(zoom > 0))
+      if (LINUX || !isOwnFrame(event.senderFrame?.url) || typeof zoom !== "number" || !(zoom > 0))
         return;
       BrowserWindow.fromWebContents(event.sender)?.setWindowButtonPosition({
         x: 16,
