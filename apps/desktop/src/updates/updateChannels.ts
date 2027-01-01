@@ -1,14 +1,11 @@
 // Ported from T3 Code (MIT), apps/desktop/src/updates/updateChannels.ts and the channel helpers of
-// packages/shared/src/cliRelease.ts @ 67eebaca23, cut to two channels on public feeds.
+// packages/shared/src/cliRelease.ts @ 67eebaca23, cut to two channels on the Linux GitHub Releases feed.
 //
-// Stable reads https://download.caveman.so/code/{mac,win,linux}, the feed scripts/package.mjs writes into
-// <resources>/app-update.yml. Nightly reads https://download.caveman.so/code/nightly/{mac,win,linux}, the same
-// path with nightly/ before the platform, built from main by .github/workflows/desktop-nightly.yml as
-// <next>-nightly.<YYYYMMDD>.<run>. Each feed has its own platform-specific latest manifest, so electron-updater's
-// own `channel` is never set (setting it also turns its downgrades on).
+// Stable releases use latest-linux*.yml; Nightly releases use nightly-linux*.yml. The version is
+// <next>-nightly.<YYYYMMDD>.<run>, and the GitHub updater channel selects the matching manifest.
 //
 // Never older: an update must be newer than the running build and belong to the channel picked. A nightly
-// sorts below the stable release of the same number (0.4.3-nightly.20261109.12 < 0.4.3), so a Mac switched
+// sorts below the stable release of the same number (0.4.3-nightly.20261109.12 < 0.4.3), so a Linux build switched
 // back to Stable keeps its nightly until a newer stable ships: an older runtime never opens a database a
 // nightly migrated.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

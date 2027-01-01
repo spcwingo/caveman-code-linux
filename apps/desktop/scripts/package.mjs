@@ -54,6 +54,7 @@ import { installAgentDesktop } from "../../../packages/runtime/scripts/agentDesk
 import { hostCommand } from "../../../packages/runtime/scripts/hostCommand.ts";
 
 import { linuxExecutable, packagedPaths } from "./packaged-paths.mjs";
+import { releaseChannel } from "./release-version.mjs";
 
 const desktopDir = fileURLToPath(new URL("..", import.meta.url));
 // pnpm is pnpm.cmd on Windows, which runs only through cmd.exe (hostCommand.ts).
@@ -172,6 +173,7 @@ if (release && mac && !(sign && notary)) {
 }
 const version = env.CAVEMAN_APP_VERSION?.replace(/^v/, "");
 if (version !== undefined && !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) throw new Error(`CAVEMAN_APP_VERSION ${version} is not a version`);
+const updateChannel = version === undefined ? undefined : releaseChannel(version);
 // Absolute: codesign runs from wherever this script was started.
 const entitlements = join(desktopDir, "resources/entitlements.mac.plist");
 const local = process.argv.includes("--local");
@@ -399,20 +401,24 @@ const artifacts = await build({
   config: {
     // Windows installs into %LOCALAPPDATA%\Programs\<name>: a plain name, not the workspace's @caveman-app/desktop.
     extraMetadata: { ...(version ? { version } : {}), ...(!mac ? { name: "caveman-code" } : {}) },
-    // Written into app-update.yml for src/updates/DesktopUpdates.ts: public files, read with no login, the Stable
-    // feed in every build (Nightly is derived from it). None in a --local build, so its updater stays off, nor in an
-    // ad-hoc signed Mac build: Squirrel.Mac installs only an update signed as the running app is, so one would
-    // download the release every 6 h and fail each time.
-    publish: local || adHocMac ? null : { provider: "github", owner: "spcwingo", repo: "caveman-code-linux" },
-    // Each channel has its own feed with its own latest-mac.yml / latest.yml (src/updates/updateChannels.ts): a
-    // nightly such as 0.4.3-nightly.20261109.12 must not write nightly-mac.yml, which nothing reads.
+    // Written into app-update.yml for src/updates/DesktopUpdates.ts: public GitHub Releases, read with no login.
+    // A nightly build gets a nightly channel manifest; stable builds use latest-linux*.yml. None in a --local
+    // build, so its updater stays off, nor in an ad-hoc signed Mac build.
+    publish:
+      local || adHocMac
+        ? null
+        : {
+            provider: "github",
+            owner: "spcwingo",
+            repo: "caveman-code-linux",
+            ...(updateChannel === "nightly" ? { channel: updateChannel } : {}),
+          },
     detectUpdateChannel: false,
-    // The notes the feed carries for Settings > General (src/updates/releaseNotes.ts): a nightly's commit subjects,
-    // from desktop-nightly.yml. In latest-mac.yml / latest.yml as `releaseNotes`.
+    // The notes the feed carries for Settings > General (src/updates/releaseNotes.ts).
     ...(env.CAVEMAN_RELEASE_NOTES_FILE ? { releaseInfo: { releaseNotesFile: env.CAVEMAN_RELEASE_NOTES_FILE } } : {}),
     appId: "so.caveman.code",
     productName: "Caveman Code",
-    // No spaces: latest-mac.yml must name the files exactly as the release stores them.
+    // No spaces: the Linux update manifest must name the files exactly as the release stores them.
     artifactName: "Caveman-Code-${version}-${arch}.${ext}",
     copyright: "Copyright © 2026 Caveman",
     directories: { output: "release", buildResources: "resources" },

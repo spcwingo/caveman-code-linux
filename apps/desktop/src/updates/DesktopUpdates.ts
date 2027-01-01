@@ -1,8 +1,7 @@
-// Auto-update from the public feeds (src/updates/updateChannels.ts): Stable at https://download.caveman.so/code/{mac,win,linux}
-// (scripts/package.mjs writes it into <resources>/app-update.yml; .github/workflows/desktop-release.yml stages
-// a build there and desktop-publish.yml makes it the one installed apps fetch), Nightly at /code/nightly/{mac,win,linux}
-// (.github/workflows/desktop-nightly.yml). The feeds are public files, so a check carries no
-// login and no token.
+// Linux auto-update from the public GitHub Releases feed configured by scripts/package.mjs in
+// <resources>/app-update.yml. AppImages replace themselves in place; Debian packages are installed by the
+// electron-updater DebUpdater through the system package manager. The release workflow uploads the manifests and
+// packages together, so a check needs no login or token.
 // Ported from T3 Code (MIT), apps/desktop/src/updates/DesktopUpdates.ts @ 67eebaca23, without its Effect services:
 // the state moves through updateMachine.ts, an update is offered only when it is on the channel picked and newer
 // than this build (never older, whichever channel), found updates download in the background, and they install on
@@ -71,8 +70,6 @@ export const updateDisabledReason = (build: {
 }): string | null => {
   if (!build.packaged) return "Updates are off in development builds.";
   if (build.smoke) return "Updates are off in the smoke test.";
-  if (build.linux?.kind === "deb")
-    return "Download and install the latest .deb to update this system package.";
   if (build.feed === undefined)
     return "This build was made on this computer and has no update feed.";
   if (build.linux?.kind === "directory")
@@ -220,23 +217,27 @@ export class Updates {
       if (this.state.status === "downloading")
         this.set(onDownloadProgress(this.state, progress.percent));
     });
-    // On Linux electron-updater says "downloaded" after the new app's signature
-    // against this one's; only the updater's own event means a restart will install it. Elsewhere there is no
-    // such step: electron-updater's own event is the ready installer (T3's DesktopUpdates does the same).
+    // The updater took it and installs it at quit, whatever channel is picked by now: say so when that changed.
+    const markLinuxDownloaded = () => {
+      if (this.state.status !== "downloading") return;
+      const staged = this.download?.version ?? this.state.next ?? version;
+      const ready = onDownloaded(this.state, staged);
+      this.set(
+        offerable(staged, version, this.state.channel)
+          ? ready
+          : { ...ready, message: stagedOffChannel(staged) },
+      );
+    };
+    // On macOS the native updater emits before Squirrel.Mac has accepted the signature; on Linux the AppImage updater
+    // emits its own ready event. Keep Squirrel's event as a compatibility path for the Electron Linux runtime too.
     if (process.platform === "linux") {
+      autoUpdater.on("update-downloaded", markLinuxDownloaded);
+      squirrel.on("update-downloaded", markLinuxDownloaded);
+    } else if (process.platform === "darwin") {
       autoUpdater.on("update-downloaded", () => {
         if (this.state.status === "downloading") this.set(onDownloadProgress(this.state, 100));
       });
-      // The updater took it and installs it at quit, whatever channel is picked by now: say so when that changed.
-      squirrel.on("update-downloaded", () => {
-        const staged = this.download?.version ?? this.state.next ?? version;
-        const ready = onDownloaded(this.state, staged);
-        this.set(
-          offerable(staged, version, this.state.channel)
-            ? ready
-            : { ...ready, message: stagedOffChannel(staged) },
-        );
-      });
+      squirrel.on("update-downloaded", markLinuxDownloaded);
     } else {
       autoUpdater.on("update-downloaded", (info: UpdateInfo) => {
         if (!offerable(info.version, version, this.state.channel)) {
@@ -276,6 +277,13 @@ export class Updates {
     // Check if stableFeed is a GitHub URL (set by appUpdateFeed for github provider)
     const githubMatch = this.stableFeed.match(/^https:\/\/github\.com\/([^/]+)\/([^/]+)/);
     if (githubMatch) {
+      // GitHub's provider selects the release and its channel manifest from the updater channel. Unlike a generic feed,
+      // it cannot derive Nightly by inserting a path segment in the repository URL.
+      this.updater.allowPrerelease = channel === "nightly";
+      // AppUpdater cannot clear a channel after it has been set; `latest` is the stable channel and is
+      // also the manifest electron-builder writes for stable GitHub releases.
+      this.updater.channel = channel === "nightly" ? "nightly" : "latest";
+      this.updater.allowDowngrade = false;
       this.updater.setFeedURL({
         provider: "github",
         owner: githubMatch[1],
@@ -373,7 +381,7 @@ export class Updates {
     }
     const before = this.state;
     // Squirrel.Mac can't give back an update it took; electron-updater's installer can be kept from running.
-    this.set(onChannelChange(this.state, channel, process.platform !== "darwin"));
+    this.set(onChannelChange(this.state, channel, process.platform !== "linux"));
     if (before.status === "disabled") return this.current;
     if (before.status === "downloading" && this.state.status !== "downloading" && this.download) {
       this.download.token.cancel();

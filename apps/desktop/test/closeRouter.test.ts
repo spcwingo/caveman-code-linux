@@ -36,23 +36,23 @@ test("only the bare ⌘W chord counts", () => {
   expect(isCloseChord({ ...base, meta: false, control: true }, "linux")).toBe(true);
 });
 
-const mac = { platform: "darwin" as const, quitting: false, smoke: false, fullScreen: false };
+const linux = { platform: "linux" as const, quitting: false, smoke: false, fullScreen: false };
 
-test("closing the main window only hides it on macOS, so its page keeps posting notices while the app runs", () => {
-  expect(windowCloseAction(mac)).toBe("hide");
-  expect(windowCloseAction({ ...mac, fullScreen: true })).toBe("leave-full-screen");
+test("closing the main window only hides it on Linux, so its page keeps posting notices while the app runs", () => {
+  expect(windowCloseAction(linux)).toBe("hide");
+  expect(windowCloseAction({ ...linux, fullScreen: true })).toBe("leave-full-screen");
 });
 
 test("the main window closes for real when the app or the updater quits, and in the smoke test", () => {
-  expect(windowCloseAction({ ...mac, quitting: true })).toBe("close");
-  expect(windowCloseAction({ ...mac, quitting: true, fullScreen: true })).toBe("close");
-  expect(windowCloseAction({ ...mac, smoke: true })).toBe("close");
-  expect(windowCloseAction({ ...mac, platform: "win32", quitting: true })).toBe("close");
-  expect(windowCloseAction({ ...mac, platform: "linux", smoke: true })).toBe("close");
+  expect(windowCloseAction({ ...linux, quitting: true })).toBe("close");
+  expect(windowCloseAction({ ...linux, quitting: true, fullScreen: true })).toBe("close");
+  expect(windowCloseAction({ ...linux, smoke: true })).toBe("close");
+  expect(windowCloseAction({ ...linux, platform: "darwin", quitting: true })).toBe("close");
+  expect(windowCloseAction({ ...linux, platform: "win32", smoke: true })).toBe("close");
 });
 
-test("off macOS closing the main window quits the app, through the question before a quit", () => {
-  expect(windowCloseAction({ ...mac, platform: "win32" })).toBe("quit");
-  expect(windowCloseAction({ ...mac, platform: "win32", fullScreen: true })).toBe("quit");
-  expect(windowCloseAction({ ...mac, platform: "linux" })).toBe("quit");
+test("off Linux closing the main window quits the app, through the question before a quit", () => {
+  expect(windowCloseAction({ ...linux, platform: "darwin" })).toBe("quit");
+  expect(windowCloseAction({ ...linux, platform: "darwin", fullScreen: true })).toBe("quit");
+  expect(windowCloseAction({ ...linux, platform: "win32" })).toBe("quit");
 });

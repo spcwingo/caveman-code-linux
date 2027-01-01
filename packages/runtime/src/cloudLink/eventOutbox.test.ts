@@ -4,9 +4,8 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import { expect, test } from "vitest";
 
-import { Session } from "../../../agent-sdk/src/session.ts";
-import { tool } from "../../../agent-sdk/src/tool.ts";
-import type { SessionEvent as SdkEvent, UserEvent } from "../../../agent-sdk/src/types.ts";
+import { Session, tool } from "@caveman-ai/agent";
+import type { SessionEvent as SdkEvent, UserEvent } from "@caveman-ai/agent";
 import CloudSessionOutbox from "../persistence/Migrations/064_CloudSessionOutbox.ts";
 import { BATCH_MAX_BYTES, batchesOf, fitEvent, makeOutbox } from "./eventOutbox.ts";
 import { initialMapperState, mapSessionEvent, PUBLIC_PAYLOAD_MAX_BYTES } from "./publicEvents.ts";

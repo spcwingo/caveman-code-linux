@@ -24,7 +24,7 @@ export const REVEAL_FOLDER_CHANNEL = "caveman:reveal-folder";
 export const OPEN_TERMINAL_CHANNEL = "caveman:open-terminal";
 /** page -> main (invoke): "Keep this Mac awake while chats work" (src/keepAwake.ts): read it, or set it; both resolve to {keepAwake, holding}. */
 export const POWER_GET_CHANNEL = "caveman:power-get";
-/** Calls with the Chief: macOS's microphone permission, asked before the first call (systemPreferences). */
+/** Calls with the Chief: the platform microphone permission, asked before the first call where the OS supports it. */
 export const MIC_STATUS_CHANNEL = "caveman:mic-status";
 export const MIC_ASK_CHANNEL = "caveman:mic-ask";
 export const MIC_SETTINGS_CHANNEL = "caveman:mic-settings";

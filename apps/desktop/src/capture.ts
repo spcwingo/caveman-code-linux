@@ -126,7 +126,7 @@ export class CaptureWindow {
       skipTaskbar: true,
       alwaysOnTop: true,
       // A non-activating panel: it floats over full-screen apps and never pulls the main window forward.
-      ...(process.platform === "darwin" ? { type: "panel" } : {}),
+      ...(process.platform === "darwin" || process.platform === "linux" ? { type: "panel" } : {}),
       backgroundColor: "#121213",
       title: "Capture for the Chief",
       webPreferences: { preload: this.preload, contextIsolation: true, nodeIntegration: false, sandbox: true },

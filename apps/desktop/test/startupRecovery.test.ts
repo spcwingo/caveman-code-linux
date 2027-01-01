@@ -101,22 +101,22 @@ describe("the startup recovery offer", () => {
 
   it("links the channel's newest installer, or one version's", () => {
     expect(downloadUrl("stable", "darwin", "arm64")).toBe(
-      "https://download.caveman.so/code/mac/Caveman-Code-arm64.dmg",
+      "https://github.com/caveman-ai/caveman-code/releases/download/Caveman-Code-arm64.dmg",
     );
     expect(downloadUrl("nightly", "darwin", "x64")).toBe(
-      "https://download.caveman.so/code/nightly/mac/Caveman-Code-x64.dmg",
+      "https://github.com/caveman-ai/caveman-code/releases/download/Caveman-Code-x64.dmg",
     );
     expect(downloadUrl("stable", "darwin", "arm64", "0.4.1")).toBe(
-      "https://download.caveman.so/code/mac/Caveman-Code-0.4.1-arm64.dmg",
+      "https://github.com/caveman-ai/caveman-code/releases/download/0.4.1-Caveman-Code-arm64.dmg",
     );
     expect(downloadUrl("stable", "win32", "x64", "0.4.1")).toBe(
-      "https://download.caveman.so/code/win/Caveman-Code-Setup-0.4.1-x64.exe",
+      "https://github.com/caveman-ai/caveman-code/releases/download/0.4.1-Caveman-Code-Setup-x64.exe",
     );
     expect(downloadUrl("stable", "linux", "x64", "0.4.1")).toBe(
-      "https://download.caveman.so/code/linux/Caveman-Code-0.4.1-x64.AppImage",
+      "https://github.com/spcwingo/caveman-code-linux/releases/download/0.4.1-Caveman-Code-x64.AppImage",
     );
     expect(downloadUrl("nightly", "linux", "arm64")).toBe(
-      "https://download.caveman.so/code/nightly/linux/Caveman-Code-arm64.AppImage",
+      "https://github.com/spcwingo/caveman-code-linux/releases/download/Caveman-Code-arm64.AppImage",
     );
   });
 
@@ -127,7 +127,7 @@ describe("the startup recovery offer", () => {
     Object.defineProperty(process, "resourcesPath", { value: resources, configurable: true });
     try {
       expect(downloadUrl("stable", "linux", "arm64")).toBe(
-        "https://download.caveman.so/code/linux/Caveman-Code-arm64.deb",
+        "https://github.com/spcwingo/caveman-code-linux/releases/download/Caveman-Code-arm64.deb",
       );
     } finally {
       Object.defineProperty(process, "resourcesPath", { value: previous, configurable: true });
@@ -248,7 +248,7 @@ describe("the startup recovery window", () => {
     recovery.show(keeps);
     click("download");
     expect(fake.shell.openExternal).toHaveBeenLastCalledWith(
-      "https://download.caveman.so/code/nightly/mac/Caveman-Code-arm64.dmg",
+      "https://github.com/caveman-ai/caveman-code/releases/download/Caveman-Code-arm64.dmg",
     );
   });
 
@@ -257,7 +257,7 @@ describe("the startup recovery window", () => {
     recovery.show(keeps);
     click("download");
     expect(fake.shell.openExternal).toHaveBeenLastCalledWith(
-      "https://download.caveman.so/code/mac/Caveman-Code-0.4.3-arm64.dmg",
+      "https://github.com/caveman-ai/caveman-code/releases/download/0.4.3-Caveman-Code-arm64.dmg",
     );
     click("logs");
     expect(fake.shell.openPath).toHaveBeenCalledWith("/tmp/logs");

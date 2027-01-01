@@ -79,6 +79,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@caveman-ai/agent": "^1.0.0",
     "@caveman-ai/harness": "^1.0.0",
     "@caveman-app/engine-testing": "workspace:*",
     "@caveman-app/model-check": "workspace:*",

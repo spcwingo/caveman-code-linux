@@ -403,11 +403,12 @@ describe("RuntimeSupervisor", () => {
     await owner.waitReady(10_000);
     // What a runtime publishes once it serves: T3's server-runtime.json and its 0600 token file.
     const base = mkdtempSync(join(tmpdir(), "caveman-desktop-attach-"));
-    mkdirSync(join(base, "userdata"));
+    mkdirSync(join(base, "userdata"), { mode: 0o700 });
     const origin = owner.endpoint.url.replace(/^ws/, "http").replace(/\/session\/v1$/, "");
     writeFileSync(
       join(base, "userdata", "server-runtime.json"),
       JSON.stringify({ version: 1, pid: owner.pid, port: Number(new URL(origin).port), origin, startedAt: new Date().toISOString(), serverVersion: "0.4.1" }),
+      { mode: 0o600 },
     );
     writeFileSync(join(base, "userdata", "session-protocol.token"), owner.endpoint.token, { mode: 0o600 });
     let refused = false;
@@ -443,11 +444,12 @@ describe("RuntimeSupervisor", () => {
     owner.start();
     await owner.waitReady(10_000);
     const base = mkdtempSync(join(tmpdir(), "caveman-desktop-takeover-"));
-    mkdirSync(join(base, "userdata"));
+    mkdirSync(join(base, "userdata"), { mode: 0o700 });
     const origin = owner.endpoint.url.replace(/^ws/, "http").replace(/\/session\/v1$/, "");
     writeFileSync(
       join(base, "userdata", "server-runtime.json"),
       JSON.stringify({ version: 1, pid: owner.pid, port: Number(new URL(origin).port), origin, startedAt: new Date().toISOString() }),
+      { mode: 0o600 },
     );
     writeFileSync(join(base, "userdata", "session-protocol.token"), owner.endpoint.token, { mode: 0o600 });
     let changed = 0;

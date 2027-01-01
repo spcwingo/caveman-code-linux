@@ -50,9 +50,11 @@ import {
 import { CaptureWindow, DEFAULT_CAPTURE_SHORTCUT } from "./capture.ts";
 import { ComputerGuide } from "./computerGuide.ts";
 import { notchAction, NotchWindow, type NotchAction } from "./notch.ts";
+import { LinuxTray } from "./linuxTray.ts";
 import { isCloseChord, windowCloseAction } from "./closeRouter.ts";
 import { folderToOpen, terminalCommand } from "./folders.ts";
 import { chordOfInput, forwardedChords } from "./guestKeys.ts";
+import { linuxExecutable } from "./linux.ts";
 import { contextMenuTemplate } from "./contextMenu.ts";
 import {
   addToUserPath,
@@ -155,7 +157,7 @@ import {
   writeKeepAwake,
 } from "./keepAwake.ts";
 import { DesktopAgentsKey } from "./agentsKey.ts";
-import { DesktopDeviceKey, macName } from "./deviceKey.ts";
+import { DesktopDeviceKey, desktopKeyStorage, macName } from "./deviceKey.ts";
 import { closeLid, lidReport } from "./lid.ts";
 import { askBeforeQuit, onQuitSignal, quitQuestion, stopAsking, workingHere } from "./quitGuard.ts";
 import { runtimeClient, type RuntimeClient } from "./runtimeClient.ts";
@@ -176,13 +178,15 @@ import {
   type WindowState,
 } from "./windowState.ts";
 
-// Before anything spawns: Linux looks for a bare command name (`git`, `node` in development) in the current directory
+// Before anything spawns: Windows looks for a bare command name (`git`, `node` in development) in the current directory
 // before PATH. Off for this process and the shells it starts (packages/shared/src/exeSearch.ts, which tests it).
-if (process.platform === "linux") process.env.NoDefaultCurrentDirectoryInExePath = "1";
+if (process.platform === "win32") process.env.NoDefaultCurrentDirectoryInExePath = "1";
 
 const SMOKE = process.argv.includes("--smoke-test");
+const START_HIDDEN = process.argv.includes("--hidden");
+const MAC = process.platform === "darwin";
 const LINUX = process.platform === "linux";
-const WINDOWS = false;
+const WINDOWS = process.platform === "win32";
 // Builds made without --release carry Resources/test-build (scripts/package.mjs):
 // they, development and the smoke test take the test overrides below.
 const TEST_BUILD =
@@ -192,7 +196,7 @@ const REPO_ROOT = resolve(__dirname, "../../..");
 // (the device key Settings > General shows, the agents key) would wait on Linux's prompt to make one, which a headless
 // run never answers, with main's thread blocked and the app never quitting. Chromium's mock keychain instead: the keys
 // are still made, sealed and read back. Before `ready`, when safeStorage first reads its key.
-if (SMOKE && LINUX) app.commandLine.appendSwitch("use-mock-keychain");
+if (SMOKE && (MAC || LINUX)) app.commandLine.appendSwitch("use-mock-keychain");
 
 // Must run before `ready`.
 protocol.registerSchemesAsPrivileged([
@@ -224,6 +228,46 @@ const log = (line: string) => {
   console.log(line);
   logFile.write(`${new Date().toISOString()} ${line}\n`);
 };
+
+/** Opens the platform's microphone permission or mixer UI after Chromium denied getUserMedia. */
+function openMicrophoneSettings(): void {
+  if (MAC) {
+    void shell
+      .openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
+      .catch((error) => log(`microphone: could not open System Settings: ${String(error)}`));
+    return;
+  }
+  if (WINDOWS) {
+    void shell
+      .openExternal("ms-settings:privacy-microphone")
+      .catch((error) => log(`microphone: could not open Windows Settings: ${String(error)}`));
+    return;
+  }
+  if (!LINUX) return;
+  const command = linuxExecutable([
+    "pavucontrol",
+    "gnome-control-center",
+    "systemsettings6",
+    "systemsettings5",
+    "mate-volume-control",
+    "xfce4-mixer",
+    "unity-control-center",
+  ]);
+  if (!command) {
+    log("microphone: no supported Linux audio settings application was found");
+    return;
+  }
+  const name = basename(command);
+  const args =
+    name === "gnome-control-center" || name === "unity-control-center"
+      ? ["sound"]
+      : name === "systemsettings6" || name === "systemsettings5"
+        ? ["kcm_pulseaudio"]
+        : [];
+  const child = spawn(command, args, { detached: true, stdio: "ignore" });
+  child.once("error", (error) => log(`microphone: could not open ${name}: ${error.message}`));
+  child.unref();
+}
 
 // Native crashes leave a minidump in the crashDumps dir. Crash reports (src/crashReports.ts), where they are on, send it
 // at the next start or as the process goes; elsewhere it stays for a person to send. Before any window or child starts.
@@ -314,12 +358,12 @@ let restartToUpdate: () => void = () => void updates.install();
 // window, and before its runtime, which a move would only stop again. Back in Applications, it ejects the installer
 // it moved from.
 const moveFile = join(app.getPath("userData"), "move-to-applications.json");
-const moveRecord = LINUX && app.isPackaged ? readMoveRecord(moveFile) : {};
+const moveRecord = MAC && app.isPackaged ? readMoveRecord(moveFile) : {};
 const offerMove = shouldOfferMove({
   platform: process.platform,
   packaged: app.isPackaged,
   smoke: SMOKE,
-  inApplications: false,
+  inApplications: MAC && app.isInApplicationsFolder(),
   version: app.getVersion(),
   record: moveRecord,
 });
@@ -362,6 +406,7 @@ let mainWindow: BrowserWindow | null = null;
 let runtime: RuntimeClient | null = null;
 let capture: CaptureWindow | null = null;
 let notch: NotchWindow | null = null;
+let linuxTray: LinuxTray | null = null;
 let pendingRoute: string | null = null;
 // Set once the scheme handler and IPC exist; a window opened before then loads nothing.
 let booted = false;
@@ -476,11 +521,11 @@ function trackWindowState(win: BrowserWindow, file: string, saved: WindowState |
   win.on("close", save);
 }
 
-/** The title band's height (apps/web shell/TitleBar.tsx): the traffic lights centre on it, Linux caption buttons fill it. */
+/** The title band's height (apps/web shell/TitleBar.tsx): the traffic lights centre on it, Linux/Windows caption buttons fill it. */
 const TITLE_BAND = 40;
 
 /**
- * Off Linux: minimize, maximize and close buttons drawn over the page's title band, on a clear background
+ * Off macOS: minimize, maximize and close buttons drawn over the page's title band, on a clear background
  * (the page's band shows through; T3 found #00000000 drawn wrong on Linux), their glyphs in the theme's foreground.
  * Ported from T3 Code's DesktopWindow.
  */
@@ -489,7 +534,7 @@ const captionButtons = () => ({
   symbolColor: nativeTheme.shouldUseDarkColors ? "#e4e4e7" : "#27272a",
   height: TITLE_BAND,
 });
-/** Off Linux, the window's own colour before the page paints: the shell's (packages/ui --sidebar), no material behind it. */
+/** Off macOS, the window's own colour before the page paints: the shell's (packages/ui --sidebar), no material behind it. */
 const solidBackground = () => (nativeTheme.shouldUseDarkColors ? "#09090a" : "#f5f5f5");
 
 function createWindow(): BrowserWindow {
@@ -505,13 +550,13 @@ function createWindow(): BrowserWindow {
     minHeight: MIN_SIZE.height,
     show: false,
     title: "Caveman Code",
-    // No title bar: the page draws its own (apps/web shell/TitleBar.tsx) and the
-    // traffic lights sit in it, centred on its 40px band.
+    // No title bar: the page draws its own (apps/web shell/TitleBar.tsx). macOS gets
+    // traffic lights in that band; Linux/Windows get caption buttons via titleBarOverlay.
     titleBarStyle: "hidden",
-    ...(LINUX
+    ...(MAC
       ? {
           trafficLightPosition: { x: 16, y: 13 },
-          // The Linux sidebar material behind a transparent window; the page's shell
+          // The macOS sidebar material behind a transparent window; the page's shell
           // lets a little of it through (apps/web styles.css). It follows
           // nativeTheme, which the page sets from Settings > Appearance.
           vibrancy: "sidebar" as const,
@@ -552,7 +597,7 @@ function createWindow(): BrowserWindow {
   });
   if (!SMOKE) trackWindowState(win, stateFile, saved);
   // The caption buttons and the window's colour follow the theme the page picks (Settings > Appearance).
-  if (!LINUX) {
+  if (!MAC) {
     const followTheme = () => {
       if (win.isDestroyed()) return;
       win.setTitleBarOverlay(captionButtons());
@@ -562,7 +607,7 @@ function createWindow(): BrowserWindow {
     win.once("closed", () => nativeTheme.off("updated", followTheme));
   }
   win.once("ready-to-show", () => {
-    if (SMOKE) return;
+    if (SMOKE || START_HIDDEN) return;
     // maximize() also shows the window, so not before its first paint.
     if (saved?.maximized) win.maximize();
     win.show();
@@ -623,6 +668,7 @@ function createWindow(): BrowserWindow {
     if (mainWindow === win) mainWindow = null;
     // The notch shows what this window's page says: without the page it has nothing to show.
     notch?.feed(null);
+    linuxTray?.feed(null);
   });
   // A crashed page reloads where it was, a few times; then the person decides (src/rendererRecovery.ts).
   const recovery = new RendererRecovery();
@@ -757,7 +803,7 @@ function buildMenu(): void {
     },
     { label: "File", submenu: [go("New Chat", "/new", "N"), { type: "separator" }, close] },
   ];
-  // Linux has no app menu (the menu bar hides behind Alt there, autoHideMenuBar): its items move to File and Help.
+  // macOS uses the app menu; Linux/Windows keep File/Help menus (Linux hides the bar behind Alt).
   const otherMenus: MenuItemConstructorOptions[] = [
     {
       label: "File",
@@ -778,7 +824,7 @@ function buildMenu(): void {
     go("Show the Tour", "/tour"),
     { label: "Show Logs", click: () => void shell.openPath(logDir) },
     { label: "Report a Problem…", click: () => openReport({ surface: "other" }) },
-    ...(LINUX
+    ...(MAC
       ? []
       : [
           { type: "separator" as const },
@@ -787,7 +833,7 @@ function buildMenu(): void {
         ]),
   ];
   const template: MenuItemConstructorOptions[] = [
-    ...(LINUX ? macMenus : otherMenus),
+    ...(MAC ? macMenus : otherMenus),
     { role: "editMenu" },
     {
       label: "View",
@@ -815,24 +861,25 @@ function buildMenu(): void {
     { role: "windowMenu" },
     { role: "help", submenu: helpItems },
   ];
-    if (false)
-      app.setAboutPanelOptions({
-        applicationName: "Caveman Code",
-        applicationVersion: app.getVersion(),
-        copyright: "Copyright © 2026 Caveman AI, Inc. (Apache-2.0)",
-        credits:
-          "Built gratefully with open-source software including T3 Code (MIT), MonoCode (MIT), and Pi (MIT). See Help → Open-Source Credits or THIRD_PARTY_NOTICES.md.",
-        website: "https://github.com/spcwingo/caveman-code-linux",
-      });
+  if (MAC)
+    app.setAboutPanelOptions({
+      applicationName: "Caveman Code",
+      applicationVersion: app.getVersion(),
+      copyright: "Copyright © 2026 Caveman AI, Inc. (Apache-2.0)",
+      credits:
+        "Built gratefully with open-source software including T3 Code (MIT), MonoCode (MIT), and Pi (MIT). See Help → Open-Source Credits or THIRD_PARTY_NOTICES.md.",
+      website: "https://github.com/caveman-ai/caveman-code",
+    });
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
   // Right-click the Dock icon: start something without finding the window first.
-  app.dock?.setMenu(
-    Menu.buildFromTemplate([
-      { label: "New Chat", click: () => navigate("/new") },
-      { label: "Capture for the Chief…", click: () => capture?.show() },
-      { label: "Chief", click: () => navigate("/chief") },
-    ]),
-  );
+  if (MAC)
+    app.dock?.setMenu(
+      Menu.buildFromTemplate([
+        { label: "New Chat", click: () => navigate("/new") },
+        { label: "Capture for the Chief…", click: () => capture?.show() },
+        { label: "Chief", click: () => navigate("/chief") },
+      ]),
+    );
 }
 
 // Run in the page, after the preload: the same bridge, token and subprotocol
@@ -895,23 +942,27 @@ async function smokeTest(win: BrowserWindow, supervisor: RuntimeSupervisor): Pro
       `SMOKE sigusr1: runtime pid=${pid} still answers, no inspector${delivered ? "" : " (it has no debug handler to run)"}`,
     );
     // The runtime this app started holds the agents key sealed here, from its first start's descriptor: its chats can
-    // sign mail to the person's other Macs.
+    // sign mail to the person's other Macs. Linux machines without libsecret/KWallet intentionally have no sealed key.
     const client = connect(supervisor.endpoint.url, supervisor.endpoint.token);
     const held = await client.call("device.agents", {}).finally(() => client.close());
     const pem = existsSync(AGENTS_KEY_FILE) ? agentsKey.pem() : undefined;
-    if (pem === undefined) throw new Error(`no agents key sealed in ${AGENTS_KEY_FILE}`);
-    const sealed = createPublicKey(pem).export({ format: "jwk" });
-    if (
-      held.agents === undefined ||
-      held.agents.public_key.x !== sealed.x ||
-      held.agents.public_key.y !== sealed.y
-    )
-      throw new Error(
-        "the runtime does not hold this Mac's sealed agents key: its chats would sign no mail to the person's other Macs",
+    if (pem === undefined) {
+      if (!LINUX) throw new Error(`no agents key sealed in ${AGENTS_KEY_FILE}`);
+      log("SMOKE agents key: skipped (no supported Linux system keyring)");
+    } else {
+      const sealed = createPublicKey(pem).export({ format: "jwk" });
+      if (
+        held.agents === undefined ||
+        held.agents.public_key.x !== sealed.x ||
+        held.agents.public_key.y !== sealed.y
+      )
+        throw new Error(
+          "the runtime does not hold this desktop's sealed agents key: its chats would sign no mail to the person's other Macs",
+        );
+      log(
+        `SMOKE agents key: the runtime holds the key sealed in agents-key.bin (device ${held.agents.device_id})`,
       );
-    log(
-      `SMOKE agents key: the runtime holds the key sealed in agents-key.bin (device ${held.agents.device_id})`,
-    );
+    }
   }
   if (win.webContents.isLoading()) await once(win.webContents, "did-finish-load");
   const probe = (await win.webContents.executeJavaScript(RENDERER_PROBE)) as Record<
@@ -966,7 +1017,7 @@ async function smokeTest(win: BrowserWindow, supervisor: RuntimeSupervisor): Pro
   writeFileSync(shot, (await win.webContents.capturePage()).toPNG());
   log(`SMOKE screenshot: ${shot}`);
   const windowShot = process.env.CAVEMAN_SMOKE_WINDOW;
-  if (windowShot && !LINUX) await smokeCaptionButtons(win, windowShot);
+  if (windowShot && !MAC) await smokeCaptionButtons(win, windowShot);
   // CAVEMAN_SMOKE_CAPTURE (smoke only): the capture window as the shortcut opens it, the note typed and sent with a real
   // Enter through its own preload and IPC, then the runtime's board must hold it. Only the OS keypress is not exercised.
   const note = process.env.CAVEMAN_SMOKE_CAPTURE;
@@ -1004,10 +1055,22 @@ async function smokeTest(win: BrowserWindow, supervisor: RuntimeSupervisor): Pro
   }
 }
 
-/** A real click at a point on the screen (DIP), as a person's mouse makes it: Linux only, through user32 in PowerShell. */
+/** A real click at a point on the screen (DIP), as a person's mouse makes it. */
 const clickScreen = (point: { x: number; y: number }) =>
   new Promise<void>((resolve, reject) => {
     const { x, y } = screen.dipToScreenPoint(point);
+    if (process.platform === "linux") {
+      const child = spawn(
+        "xdotool",
+        ["mousemove", "--sync", String(Math.round(x)), String(Math.round(y)), "click", "1"],
+        { stdio: "ignore" },
+      );
+      child.on("error", reject);
+      child.on("exit", (code) =>
+        code === 0 ? resolve() : reject(new Error(`the click exited ${code}`)),
+      );
+      return;
+    }
     const user32 =
       '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, System.UIntPtr extra);';
     const script = [
@@ -1017,9 +1080,9 @@ const clickScreen = (point: { x: number; y: number }) =>
       "[CavemanSmoke.Mouse]::mouse_event(4, 0, 0, 0, [System.UIntPtr]::Zero)",
     ].join("\n");
     const powershell = join(
-      process.env.HOME ?? "/home/user",
+      process.env.SystemRoot ?? "C:\\Windows",
       "System32",
-      "/bin/sh",
+      "WindowsPowerShell",
       "v1.0",
       "powershell.exe",
     );
@@ -1035,8 +1098,8 @@ const clickScreen = (point: { x: number; y: number }) =>
   });
 
 /**
- * CAVEMAN_SMOKE_WINDOW=<file.png> (smoke only, off Linux): shows the window, pictures it as the screen has it, with
- * the caption buttons Linux draws over the page's title band (capturePage has the page alone), then clicks its
+ * CAVEMAN_SMOKE_WINDOW=<file.png> (smoke only, off macOS): shows the window, pictures it as the screen has it, with
+ * the caption buttons the OS draws over the page's title band (capturePage has the page alone), then clicks its
  * maximize button with the real mouse: the window must maximize, and the same button restore it.
  */
 async function smokeCaptionButtons(win: BrowserWindow, out: string): Promise<void> {
@@ -1094,7 +1157,8 @@ async function smokeCaptionButtons(win: BrowserWindow, out: string): Promise<voi
 
 /** This Mac's agents key, sealed in the profile (src/agentsKey.ts): its runtime gets it on the bootstrap descriptor only. */
 const AGENTS_KEY_FILE = join(app.getPath("userData"), "agents-key.bin");
-const agentsKey = new DesktopAgentsKey(AGENTS_KEY_FILE, safeStorage);
+const keyStorage = desktopKeyStorage(safeStorage);
+const agentsKey = new DesktopAgentsKey(AGENTS_KEY_FILE, keyStorage);
 
 /**
  * Spawns the runtime (src/runtime.ts) once this is the one instance, beside Electron's own start-up rather than after
@@ -1315,9 +1379,10 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on("second-instance", (_event, argv) => {
     const link = argv.find((arg) => arg.startsWith(`${APP_SCHEME}://`));
+    const hidden = argv.includes("--hidden");
     if (link) openDeepLink(link);
     else {
-      if (booted) showWindow();
+      if (booted && !hidden) showWindow();
       // Linux has no Dock to click: opening the app again brings back a startup recovery window someone closed.
       void runtimeStarted.then(
         ({ recovery }) => recovery.reveal(),
@@ -1325,20 +1390,19 @@ if (!app.requestSingleInstanceLock()) {
       );
     }
   });
-  // Linux (and Linux) start the app with the link as an argument; Linux sends open-url instead.
-  if (!LINUX) {
+  // macOS receives deep links via open-url; Linux/Windows start with the link as an argument.
+  if (!MAC) {
     const link = process.argv.find((arg) => arg.startsWith(`${APP_SCHEME}://`));
     if (link) openDeepLink(link);
   }
 
   void app.whenReady().then(async () => {
     if (await moving) return;
-    if (false && app.isPackaged && !SMOKE) void ejectInstaller();
+    if (MAC && app.isPackaged && !SMOKE) void ejectInstaller();
     // Not from a headless smoke run (scripts/smoke-test.mjs --packaged): it must never take the person's
     // caveman-code:// links for a build in a scratch directory.
     if (app.isPackaged && !SMOKE) app.setAsDefaultProtocolClient(APP_SCHEME);
-    if (!app.isPackaged && false)
-      app.dock?.setIcon(join(__dirname, "../resources/icon.png"));
+    if (!app.isPackaged && MAC) app.dock?.setIcon(join(__dirname, "../resources/icon.png"));
 
     // Only our pages get permissions: clipboard writes, notifications (Settings: a session needs you or finished),
     // full screen (the image viewer's F), and the microphone alone for a call with the Chief: never the camera or
@@ -1400,7 +1464,7 @@ if (!app.requestSingleInstanceLock()) {
           contents.hostWebContents?.send(CLOSE_REQUEST_CHANNEL);
           return;
         }
-        const chord = chordOfInput(input, process.platform === "linux");
+        const chord = chordOfInput(input, process.platform === "darwin");
         if (chord === null || !guestChords.has(chord)) return;
         event.preventDefault();
         if (input.isAutoRepeat) return;
@@ -1474,7 +1538,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     // The page's 40px title band scales with its zoom; the lights (12pt, 16pt in) stay centred on it (preload.ts).
     ipcMain.on(ZOOM_CHANNEL, (event, zoom: unknown) => {
-      if (LINUX || !isOwnFrame(event.senderFrame?.url) || typeof zoom !== "number" || !(zoom > 0))
+      if (!MAC || !isOwnFrame(event.senderFrame?.url) || typeof zoom !== "number" || !(zoom > 0))
         return;
       BrowserWindow.fromWebContents(event.sender)?.setWindowButtonPosition({
         x: 16,
@@ -1782,7 +1846,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     // The notch (src/notch.ts), on a Mac: the main window's page says what it shows and carries out what the person does
     // on it; the notch's own page only draws, and says where the pointer is. Never in the smoke test.
-    if (LINUX && !SMOKE) {
+    if (MAC && !SMOKE) {
       // Open brings the window back first: it may be closed (hidden), and only main can show it.
       const relay = (action: NotchAction) => {
         if (action.type === "open") showWindow();
@@ -1812,6 +1876,26 @@ if (!app.requestSingleInstanceLock()) {
         if (action) relay(action);
       });
     }
+    if (LINUX && !SMOKE) {
+      const relay = (action: NotchAction) => {
+        if (action.type === "open") showWindow();
+        if (action.type === "hide") linuxTray?.feed(null);
+        mainWindow?.webContents.send(NOTCH_ACTION_CHANNEL, action);
+      };
+      linuxTray = new LinuxTray(
+        app.isPackaged ? join(process.resourcesPath, "icon.png") : join(__dirname, "../resources/icon.png"),
+        {
+          act: relay,
+          capture: () => void capture?.show(),
+          newChat: () => navigate("/new"),
+          quit: () => app.quit(),
+        },
+        log,
+      );
+      ipcMain.on(NOTCH_FEED_CHANNEL, (event, state: unknown) => {
+        if (own(event) && event.sender === mainWindow?.webContents) linuxTray?.feed(state);
+      });
+    }
     ipcMain.handle(MEDIA_OPEN_CHANNEL, (event, name: unknown, png: unknown) =>
       own(event) ? openPicture(name, png) : "Not from Caveman Code",
     );
@@ -1825,7 +1909,7 @@ if (!app.requestSingleInstanceLock()) {
     // Driving another Mac through Caveman Cloud: this app's own device key, sealed by the keychain (src/deviceKey.ts).
     const deviceKey = new DesktopDeviceKey(
       join(app.getPath("userData"), "device-key.bin"),
-      safeStorage,
+      keyStorage,
       `Caveman Code on ${macName()}`,
     );
     ipcMain.handle(DEVICE_DESCRIBE_CHANNEL, (event) => {
@@ -1974,26 +2058,24 @@ if (!app.requestSingleInstanceLock()) {
       });
     }
     ipcMain.handle(POWER_GET_CHANNEL, (event) => (own(event) ? powerState() : null));
-    // A call's microphone: Linux asks once (the usage string is in Info.plist); denied, the person turns it on in System Settings.
+    // A call's microphone: macOS asks once (the usage string is in Info.plist); Chromium handles the permission prompt
+    // on Windows and Linux, and the platform settings button opens the appropriate permission or mixer UI.
     ipcMain.handle(MIC_STATUS_CHANNEL, (event) =>
       own(event)
-        ? process.platform === "linux"
+        ? MAC
           ? systemPreferences.getMediaAccessStatus("microphone")
           : "granted"
         : "denied",
     );
     ipcMain.handle(MIC_ASK_CHANNEL, async (event) =>
       own(event)
-        ? process.platform === "linux"
+        ? MAC
           ? systemPreferences.askForMediaAccess("microphone")
           : true
         : false,
     );
     ipcMain.on(MIC_SETTINGS_CHANNEL, (event) => {
-      if (own(event) && process.platform === "linux")
-        void shell.openExternal(
-          "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
-        );
+      if (own(event)) openMicrophoneSettings();
     });
     ipcMain.handle(POWER_SET_CHANNEL, async (event, on: unknown) => {
       if (!own(event)) return null;
@@ -2063,10 +2145,10 @@ if (!app.requestSingleInstanceLock()) {
       if (process.platform !== "linux" || SMOKE) app.quit();
     });
 
-    const win = showWindow();
+    const win = START_HIDDEN ? (mainWindow ??= createWindow()) : showWindow();
+    if (WINDOWS) win.on("session-end", systemQuits);
     // Linux sends neither "shutdown" nor before-quit at log off or shut down; the window hears it, and the process
     // ends soon after. The runtime's stdin ends now, so its own shutdown starts first.
-    if (false) win.on("session-end", systemQuits);
     if (SMOKE) {
       const fail = (reason: string) => {
         log(`SMOKE FAIL: ${reason}`);

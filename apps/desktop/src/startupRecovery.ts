@@ -95,12 +95,13 @@ export const downloadUrl = (
   version?: string,
 ): string => {
   const at = version === undefined ? "" : `${version}-`;
-  if (platform === "win32") return `https://github.com/caveman-ai/caveman-code/releases/download/${at}Caveman-Code-Setup-x64.exe`;
+  const repo = platform === "linux" ? "spcwingo/caveman-code-linux" : "caveman-ai/caveman-code";
+  if (platform === "win32") return `https://github.com/${repo}/releases/download/${at}Caveman-Code-Setup-x64.exe`;
   if (platform === "linux") {
     const ext = linuxInstall().kind === "deb" ? "deb" : "AppImage";
-    return `https://github.com/caveman-ai/caveman-code/releases/download/${at}Caveman-Code-${arch}.${ext}`;
+    return `https://github.com/${repo}/releases/download/${at}Caveman-Code-${arch}.${ext}`;
   }
-  return `https://github.com/caveman-ai/caveman-code/releases/download/${at}Caveman-Code-${arch}.dmg`;
+  return `https://github.com/${repo}/releases/download/${at}Caveman-Code-${arch}.dmg`;
 };
 
 const escapeHtml = (value: string) =>

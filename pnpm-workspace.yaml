@@ -83,6 +83,7 @@ onlyBuiltDependencies:
 overrides:
   "@effect/platform-node-shared": 4.1.2
   # Published packages from caveman-ai/agent-sdk and caveman-ai/cloud-sdk.
+  "@caveman-ai/agent": "^1.0.0"
   "@caveman-ai/harness": "^1.0.0"
   "@caveman-ai/protocol": "^1.0.0"
   "@caveman-ai/evals": "^1.0.0"

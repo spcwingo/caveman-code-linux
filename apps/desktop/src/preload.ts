@@ -7,7 +7,7 @@
 // shortcut for Settings > Chief, the side panel browser's partition, the
 // Dock badge for notices posted while the app was away, the image
 // viewer's open and share, whether this is the packaged app, what the
-// lid did while the Mac slept (onLidOutcome), and on a Mac the notch: what
+// lid did while the Mac slept (onLidOutcome), and the Mac notch or Linux tray: what
 // it shows and what the person did on it.
 // Dropped from T3: Clerk, previews, snapshots, SSH, window controls.
 //
@@ -172,7 +172,7 @@ contextBridge.exposeInMainWorld("cavemanDesktop", {
     get: () => ipcRenderer.invoke(POWER_GET_CHANNEL),
     set: (on: boolean) => ipcRenderer.invoke(POWER_SET_CHANNEL, on === true),
   },
-  /** Calls with the Chief and talking to type: the microphone's Linux permission ("granted", "denied", "not-determined"...), asked once. */
+  /** Calls with the Chief and talking to type: the platform microphone permission ("granted", "denied", "not-determined"...), asked once. */
   microphone: {
     status: () => ipcRenderer.invoke(MIC_STATUS_CHANNEL) as Promise<string>,
     ask: () => ipcRenderer.invoke(MIC_ASK_CHANNEL) as Promise<boolean>,
@@ -183,7 +183,7 @@ contextBridge.exposeInMainWorld("cavemanDesktop", {
     setShortcut: (accelerator: string) => ipcRenderer.invoke(CAPTURE_SHORTCUT_CHANNEL, String(accelerator)),
   },
   media: {
-    canShare: process.platform === "darwin",
+    canShare: process.platform === "darwin" || process.platform === "linux",
     open: async (name: string, png: ArrayBuffer) => settle(await ipcRenderer.invoke(MEDIA_OPEN_CHANNEL, String(name), png)),
     share: async (name: string, png: ArrayBuffer) => settle(await ipcRenderer.invoke(MEDIA_SHARE_CHANNEL, String(name), png)),
     /** A web image's bytes, read by the shell when the page's own fetch is refused (CORS, CSP); null on a network failure. */
@@ -210,9 +210,9 @@ contextBridge.exposeInMainWorld("cavemanDesktop", {
     queue: (input: unknown) => ipcRenderer.invoke(BUG_REPORT_QUEUE_CHANNEL, input),
     done: () => ipcRenderer.send(BUG_REPORT_DONE_CHANNEL),
   },
-  // The notch at the top of the screen (src/notch.ts), a Mac's only: this page says what it shows, or null to put it away,
-  // and hears what the person did on it. Returns the unsubscribe.
-  ...(process.platform === "darwin"
+  // The notch at the top of the screen, or the equivalent Linux system tray: this page says what it shows, or null to
+  // put it away, and hears what the person did on it. Returns the unsubscribe.
+  ...(process.platform === "darwin" || process.platform === "linux"
     ? {
         notch: {
           feed: (state: unknown) => ipcRenderer.send(NOTCH_FEED_CHANNEL, state ?? null),

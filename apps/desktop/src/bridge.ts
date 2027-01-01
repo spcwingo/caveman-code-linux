@@ -198,7 +198,7 @@ export interface CavemanDesktop {
   cli: DesktopCli;
   device: DesktopDeviceKey;
   power: DesktopPower;
-  /** Calls with the Chief and talking to type: the microphone's macOS permission ("granted", "denied", "not-determined"...), asked once. */
+  /** Calls with the Chief and talking to type: the platform microphone permission ("granted", "denied", "not-determined"...), asked once. */
   microphone: { status(): Promise<string>; ask(): Promise<boolean>; openSettings(): void };
   capture: DesktopCapture;
   media: DesktopMedia;

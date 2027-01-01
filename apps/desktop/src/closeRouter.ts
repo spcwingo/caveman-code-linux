@@ -28,12 +28,12 @@ export function createCloseRouter(closeWindow: () => void) {
   };
 }
 
-/** The ⌘W chord (Ctrl+W off Linux), with no other modifier. */
+/** The ⌘W chord (Ctrl+W off macOS), with no other modifier. */
 export function isCloseChord(
   input: { type: string; key: string; meta: boolean; control: boolean; alt: boolean; shift: boolean },
   platform: NodeJS.Platform,
 ): boolean {
-  const primary = input.control && !input.meta;
+  const primary = platform === "darwin" ? input.meta && !input.control : input.control && !input.meta;
   return input.type === "keyDown" && primary && !input.alt && !input.shift && input.key.toLowerCase() === "w";
 }
 
